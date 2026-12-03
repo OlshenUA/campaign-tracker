@@ -121,16 +121,17 @@ function refIds(v){ const s = new Set(); for (const e of v.entries || []) for (c
   for (const t of v.track || []) if (t.loc) s.add(t.loc); for (const n of allNotes()) if (n.loc) s.add(n.loc); return s; }
 function mvHit(x, y){
   const v = V(), px = 1 / MV.s, dmv = isDM() && !T.pov; let refs = null; const rich = id => hasLocInfo(v, id) || (refs || (refs = refIds(v))).has(id);
+  const off = (t, o) => dmv && !o.label && !rich(o.id) && !canPick(T.C, pickKey({t, o}));   // вид вимкнено в «Що вибирається кліком»
   const pins = v.pins || []; for (let i = pins.length - 1; i >= 0; i--){ const p = pins[i]; if (Math.hypot(x - p.x, y - p.y) <= Math.max((p.size || 30) * .55, 12 * px)) return p.id; }
-  const st = data.stamps || []; for (let i = st.length - 1; i >= 0; i--){ const s = st[i]; if (s.type === 'compass') continue; if (Math.hypot(x - s.x, y - s.y) <= Math.max(s.size * .5, 10 * px)) return s.id; }
-  const tx = data.texts || []; for (let i = tx.length - 1; i >= 0; i--){ const t = tx[i]; if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) return t.id; }
+  const st = data.stamps || []; for (let i = st.length - 1; i >= 0; i--){ const s = st[i]; if (s.type === 'compass' || off('stamp', s)) continue; if (Math.hypot(x - s.x, y - s.y) <= Math.max(s.size * .5, 10 * px)) return s.id; }
+  const tx = data.texts || []; for (let i = tx.length - 1; i >= 0; i--){ const t = tx[i]; if (off('text', t)) continue; if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) return t.id; }
   let best = null, bd = Infinity;
-  for (const s of data.shapes){ if (s.shape !== 'line' || !s.pts || s.pts.length < 2) continue; if (!dmv && !s.label && !rich(s.id)) continue;
+  for (const s of data.shapes){ if (s.shape !== 'line' || !s.pts || s.pts.length < 2) continue; if (!dmv && !s.label && !rich(s.id)) continue; if (off('shape', s)) continue;
     const tol = Math.max(7 * px, (s.width || 3) / 2 + 3 * px); const d = polyEdgeDist(x, y, s.pts, false); if (d <= tol && d < bd){ bd = d; best = s.id; } }
   if (best) return best;
   let ba = Infinity;
   for (const s of data.shapes){ if (s.shape === 'line' || s.kind === 'region') continue;
-    const named = !!s.label || rich(s.id); if (s.kind === 'land' && !named) continue; if (!dmv && !named && !['vill', 'town', 'fort'].includes(s.kind)) continue;
+    const named = !!s.label || rich(s.id); if (!dmv && !named && !['vill', 'town', 'fort'].includes(s.kind)) continue; if (off('shape', s)) continue;
     if (!inside(s, x, y)) continue; const a = s.shape === 'ellipse' ? Math.PI * s.rx * s.ry : polyArea(s.pts); if (a < ba){ ba = a; best = s.id; } }
   return best; }
 // Точка маршруту «прилипає» лише до справжніх місць, а не до безіменного лісу чи снігу.

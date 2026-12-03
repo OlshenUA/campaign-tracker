@@ -186,6 +186,7 @@ function tabCamp(){
     <h2>Мапа</h2>
     ${m ? `<p class="hint" style="color:var(--text)">${esc(m.name || 'Без назви')} · ${m.W}×${m.H} · ${m.shapes.length} фігур, ${(m.stamps || []).length} штампів</p>` : '<p class="hint">Мапу ще не завантажено.</p>'}
     <div class="toolrow"><button class="btn ${m ? 'solid' : 'primary'} small" data-act="importMap">${m ? 'Оновити мапу' : 'Завантажити мапу'}</button><button class="btn solid small" data-act="addPin">+ Мітка на мапі</button><a class="btn solid small" href="${esc(TRACKER_CONFIG.editorUrl)}" target="_blank" rel="noopener">Відкрити редактор ↗</a></div>
+    ${m ? pickHtml(C) : ''}
     <h2>Сесії <button class="btn solid small" data-act="newSession">+ Сесія</button></h2>
     ${(C.sessions || []).length ? '<div class="list">' + C.sessions.slice().sort((a, b) => b.n - a.n).map(s => `<div class="li"><b>№${esc(s.n)}</b><span class="grow">${esc(s.title || '')}</span><span class="sub">${esc(fmtRealDate(s.real))}</span><button class="btn small" data-act="editSession" data-id="${s.id}">✎</button></div>`).join('') + '</div>' : '<p class="hint">Сесій ще немає.</p>'}
     <h2>Резервна копія</h2>
@@ -193,6 +194,17 @@ function tabCamp(){
     <div class="toolrow"><button class="btn solid small" data-act="exportBackup">Зберегти у файл</button><button class="btn solid small" data-act="importBackup">Відновити з файлу</button></div>
     <h2>Сховище</h2>
     <p class="hint">${store.kind === 'firebase' ? 'Firebase: зміни одразу бачать усі в кімнаті.' : '<b>Локальний режим</b>: кампанія лише в цьому браузері. Щоб гравці бачили її зі своїх пристроїв, підключи Firebase (див. SETUP.md у репозиторії).'}</p>`; }
+function pickHtml(C){
+  const v = C, m = C.map, cnt = new Map(), add = (t, o) => { const k = pickKey({t, o}); if (k) cnt.set(k, (cnt.get(k) || 0) + 1); };
+  for (const s of m.shapes || []) add('shape', s); for (const s of m.stamps || []) add('stamp', s); for (const t of m.texts || []) add('text', t);
+  const keys = [...cnt.keys()].sort((a, b) => collator.compare(pickName(a), pickName(b)));
+  return `<details class="pickset" ${T.pickOpen ? 'open' : ''}><summary>Що вибирається кліком на мапі</summary>
+    <p class="hint">Лише для тебе. Назване, описане, згадане в журналі чи маршруті вибирається завжди; решту видно у вкладці «Видимість». Гравці кліком вибирають лише назване, описане й поселення.</p>
+    <div class="pickgrid">${keys.map(k => `<label class="check"><input type="checkbox" data-pick="${esc(k)}" ${canPick(C, k) ? 'checked' : ''}> <span>${esc(pickName(k))} <small class="muted">${cnt.get(k)}</small></span></label>`).join('')}</div></details>`; }
+document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('pickset')) T.pickOpen = e.target.open; }, true);
+document.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.pick; if (k == null || !isDM()) return;
+  T.C.pick = Object.assign({}, T.C.pick); if (e.target.checked === !PICK_OFF(k)) delete T.C.pick[k]; else T.C.pick[k] = e.target.checked;
+  if (T.sel && !canPick(T.C, k) && pickKey(elById(T.C, T.sel)) === k && !elNamed(T.C, T.sel)) selectLoc(null); changed(); });
 document.addEventListener('change', e => { if (e.target.id === 'cName' && isDM()){ T.C.name = e.target.value.trim() || T.C.name; changed(); } });
 ACT.copyLink = async () => { const ok = await copyText(roomLink()); toast(ok ? 'Посилання скопійовано: ' + roomLink() : roomLink(), 4000); };
 ACT.setNow = d => { const n = d.from === 'tl' ? T.day : readDateInput(T.C, 'cNow'); if (n == null) return toast('Перевір дату'); T.C.now = n; T.day = n; changed(); toast('«Сьогодні» в грі: ' + fmtDay(T.C, n)); };

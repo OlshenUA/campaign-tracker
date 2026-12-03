@@ -8,7 +8,7 @@
 // Кожен верхньорівневий ключ C — окремий «розділ»: зберігається і публікується окремим рядком JSON (див. app.js flush).
 
 const CAMPAIGN_V = 1;
-const DM_ONLY = ['vis'];
+const DM_ONLY = ['vis', 'pick'];
 const PARTY_COLORS = ['#8a1c1c', '#1f4e8a', '#2f6b2a', '#7a4a10', '#5b2a7a', '#0f6b6b'];
 
 function newCampaign(name){
@@ -17,6 +17,7 @@ function newCampaign(name){
     v: CAMPAIGN_V, name: name || 'Нова кампанія',
     map: null,          // мапа з редактора як є (JSON редактора)
     vis: {},            // id елемента мапи → {hidden: true}
+    pick: {},           // що майстер вибирає кліком на мапі: ключ виду (pickKey) → true/false; типово — PICK_OFF
     locs: {},           // id місця → {title, text, secret}: опис місця поверх мапи
     pins: [],           // мітки трекера: {id, x, y, type, size, label, hidden}
     calendar: cal,
@@ -42,7 +43,7 @@ function migrateCampaign(C){
   C = C || {}; const d = newCampaign(C.name);
   for (const k in d){ if (C[k] === undefined || C[k] === null && k !== 'map') C[k] = d[k]; }
   for (const k of ['pins', 'chars', 'parties', 'track', 'sessions', 'entries', 'docs']) if (!Array.isArray(C[k])) C[k] = [];
-  for (const k of ['vis', 'locs']) if (!C[k] || typeof C[k] !== 'object' || Array.isArray(C[k])) C[k] = {};
+  for (const k of ['vis', 'locs', 'pick']) if (!C[k] || typeof C[k] !== 'object' || Array.isArray(C[k])) C[k] = {};
   if (!C.parties.length) C.parties.push({id: 'g1', name: 'Загін', color: PARTY_COLORS[0]});
   for (const e of C.entries){ if (!Array.isArray(e.locs)) e.locs = []; if (!Array.isArray(e.chars)) e.chars = []; if (!Array.isArray(e.docs)) e.docs = []; }
   C.v = CAMPAIGN_V; return C;
@@ -102,6 +103,14 @@ function elKind(e){
   if (o.kind === 'terrain') return (TERRAINS[o.terrain] || {}).name || 'Ландшафт';
   return KIND_NAME[o.kind] || o.kind;
 }
+// Вид елемента мапи для налаштування «що вибирається кліком» (лише майстру; назване, описане чи згадане вибирається завжди).
+function pickKey(e){ if (!e) return ''; const o = e.o;
+  if (e.t === 'stamp') return 'stamp:' + o.type; if (e.t === 'text') return 'text'; if (e.t !== 'shape') return '';
+  return o.kind === 'terrain' ? 'terrain:' + (TERRAINS[o.terrain] ? o.terrain : 'steppe') : o.kind; }
+function pickName(k){ if (k === 'text') return 'Написи'; const [a, b] = k.split(':');
+  if (a === 'stamp') return (STAMPS[b] || {}).name || b; if (a === 'terrain') return (TERRAINS[b] || {}).name || b; return KIND_NAME[a] || a; }
+const PICK_OFF = k => k === 'land' || k === 'region' || k === 'marsh' || k.startsWith('terrain:') || k === 'stamp:compass';
+function canPick(C, k){ const p = C && C.pick && C.pick[k]; return typeof p === 'boolean' ? p : !PICK_OFF(k); }
 function elName(v, id){
   const L = (v.locs || {})[id]; if (L && L.title) return L.title;
   const e = elById(v, id); if (!e) return 'Невідоме місце';
