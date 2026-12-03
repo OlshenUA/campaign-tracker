@@ -77,8 +77,8 @@ function mountToc(el){
   b.addEventListener('scroll', mark, {passive: true}); mark(); }
 
 // ---------- досьє місця ----------
-// Титул (зображення, короткий опис, коли тут бували), далі глави: Журнал, Пам'ятні моменти, Зачіпки, Роздатки,
-// глави детального опису (кожен «# заголовок» — нова глава), Додаткові нотатки.
+// Титул (зображення, короткий опис, коли тут бували), далі глави: детальний опис (кожен «# заголовок» — нова глава),
+// Журнал, Пам'ятні моменти, Зачіпки, Роздатки, Таємне (майстру), Додаткові нотатки.
 function descChapters(text){ const out = []; let cur = {title: 'Опис', lines: []};
   for (const ln of String(text || '').replace(/\r/g, '').split('\n')){ const m = ln.match(/^#\s+(.+)$/);
     if (m){ if (cur.lines.join('').trim()) out.push(cur); cur = {title: m[1].trim(), lines: []}; } else cur.lines.push(ln); }
@@ -90,11 +90,11 @@ function dossierHtml(id){
   const add = (k, t) => dmv ? ` <button class="btn solid small" data-act="newEntry" data-loc="${esc(id)}" data-kind="${k}">+ ${t}</button>` : '';
   const list = (arr, empty) => arr.map(en => entryHtml(v, en, {at: id})).join('') || `<p class="muted">${empty}</p>`;
   let ch = '';
+  descChapters(L.more).forEach((c, i) => { ch += chapter('d' + i, c.title, `<div class="md">${md(c.text)}</div>`); });
   if (es.length || dmv) ch += chapter('log', 'Журнал', list(of('event'), 'Тут ще нічого не сталося.'), {tools: add('event', 'Подія')});
   if (of('moment').length || dmv) ch += chapter('moments', 'Пам\'ятні моменти', list(of('moment'), 'Ще немає.'), {tools: add('moment', 'Момент')});
   if (hooks.length || dmv) ch += chapter('hooks', 'Зачіпки', list(hooks, 'Ще немає.'), {sub: hooks.length ? `${hooks.filter(x => !x.done).length} відкрито` : '', tools: add('hook', 'Зачіпка')});
   if (ds.length || dmv) ch += chapter('docs', 'Роздатки', ds.length ? docGrid(v, ds) : '<p class="muted">Тут ще нічого не знайшли.</p>', {tools: dmv ? ` <button class="btn solid small" data-act="newDoc" data-loc="${esc(id)}">+ Роздатка</button>` : ''});
-  descChapters(L.more).forEach((c, i) => { ch += chapter('d' + i, c.title, `<div class="md">${md(c.text)}</div>`); });
   if (dmv && L.secret) ch += chapter('secret', 'Таємне', `<div class="secret md">${md(L.secret)}</div>`);
   ch += chapter('notes', 'Додаткові нотатки', ns.map(n => noteHtml(v, n, {noLoc: true})).join('') || '<p class="muted">Нотаток ще немає — додай першу.</p>', {tools: ` <button class="btn solid small" data-act="newNote" data-loc="${esc(id)}">+ Нотатка</button>`});
   return `<div class="vhead"><div class="vtitle"><small class="vkind">Досьє</small><h3>${esc(elName(v, id))}</h3></div>
