@@ -2,7 +2,7 @@
 
 Спільний сайт для майстра й гравців настільної рольової кампанії: мапа з [редактора «Сюзерен»](https://github.com/OlshenUA/suzerain-map-editor), журнал пригод, роздатки, нотатки й маршрут загону на ігровому календарі.
 
-**Сайт:** <https://olshenua.github.io/suzerain-campaign-tracker/>
+**Сайт:** <https://olshenua.github.io/campaign-tracker/>
 
 ## Що вміє
 
