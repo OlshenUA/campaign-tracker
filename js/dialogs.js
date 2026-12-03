@@ -217,20 +217,54 @@ ACT.calendar = () => {
   const C = T.C, cal = clone(calOf(C)); if (!Array.isArray(cal.weekdays)) cal.weekdays = [];
   const rows = () => cal.months.map((m, i) => `<div class="monthrow" data-i="${i}"><input type="text" value="${esc(m.name)}" data-k="name" aria-label="Назва місяця" placeholder="Назва"><input type="text" value="${esc(m.gen || '')}" data-k="gen" aria-label="Родовий відмінок" placeholder="(кого? чого?) — березня"><input type="number" min="1" max="999" value="${m.days}" data-k="days" aria-label="Днів"><button type="button" class="btn solid small" data-del="${i}" title="Прибрати місяць">×</button></div>`).join('');
   const wsOpts = () => cal.weekdays.map((w, i) => `<option value="${i}" ${i === (cal.weekStart | 0) ? 'selected' : ''}>${esc(w)}</option>`).join('');
+  const dm = n => { const {y, m, d} = dayToDate(cal, n); return `${d}.${m + 1}.${y}`; };
+  const txt = {
+    special: () => (cal.special || []).map(s => `${s.d} ${s.name}`).join(', '),
+    holidays: () => (cal.holidays || []).map(h => `${h.d}.${h.m + 1} ${h.name}${h.note ? ' — ' + h.note : ''}`).join('\n'),
+    moons: () => (cal.moons || []).map(mo => `${mo.name}${mo.gen && mo.gen !== mo.name ? ' (' + mo.gen + ')' : ''}, ${mo.period}, ${dm(mo.full | 0)}`).join('\n'),
+  };
+  const fill = dlg => { $('#calM', dlg.el).innerHTML = rows(); $('#calW', dlg.el).value = cal.weekdays.join(', '); $('#calWs', dlg.el).innerHTML = wsOpts();
+    $('#calE', dlg.el).value = cal.era || ''; $('#calY0', dlg.el).value = calY0(cal); $('#calAE', dlg.el).value = (cal.alt && cal.alt.era) || ''; $('#calAO', dlg.el).value = (cal.alt && cal.alt.offset) || '';
+    $('#calSp', dlg.el).value = txt.special(); $('#calH', dlg.el).value = txt.holidays(); $('#calMo', dlg.el).value = txt.moons(); };
   openDialog({title: 'Календар кампанії', wide: true, body: `<p class="hint">Дати зберігаються як номер дня, тож після зміни календаря записи просто покажуться в новій системі.</p>
+    <div class="toolrow"><span class="hint" style="margin:0">Взяти готовий:</span><button type="button" class="btn solid small" data-preset="suz">Сюзеренат</button><button type="button" class="btn solid small" data-preset="plain">Звичайний</button></div>
     <div class="monthrow hint" style="margin:0"><span>Місяць</span><span>Родовий відмінок (для дат)</span><span>Днів</span><span></span></div><div id="calM">${rows()}</div>
-    <div class="toolrow"><button type="button" class="btn solid small" id="calAdd">+ місяць</button><button type="button" class="btn solid small" id="calDef">Типовий (як у нас)</button></div>
+    <div class="toolrow"><button type="button" class="btn solid small" id="calAdd">+ місяць</button></div>
     <label class="field"><span>Дні тижня через кому (порожньо — без тижнів)</span><input type="text" id="calW" value="${esc(cal.weekdays.join(', '))}"></label>
-    <div class="row"><label class="field"><span>Позначка після року</span><input type="text" id="calE" value="${esc(cal.era || '')}" placeholder="р., Е.С., від Сюзеренату…"></label><label class="field"><span>Перший день 1-го року — це</span><select id="calWs">${wsOpts()}</select></label></div>`,
-    buttons: [{label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => { read(dlg); if (!cal.months.length){ toast('Потрібен хоча б один місяць'); return false; } C.calendar = cal; changed(); }}],
+    <div class="row"><label class="field"><span>Дні місяця поза тижнем</span><input type="text" id="calSp" value="${esc(txt.special())}" placeholder="15 Середмісяць, 30 Кінцемісяць"></label><label class="field"><span>Перший звичайний день 1-го року — це</span><select id="calWs">${wsOpts()}</select></label></div>
+    <div class="row"><label class="field"><span>Позначка ери</span><input type="text" id="calE" value="${esc(cal.era || '')}" placeholder="ЕР, р.…"></label><label class="field"><span>Лік починається з року</span><input type="number" id="calY0" value="${calY0(cal)}"></label></div>
+    <div class="row"><label class="field"><span>Другий лік років (необов'язково)</span><input type="text" id="calAE" value="${esc((cal.alt && cal.alt.era) || '')}" placeholder="ДЧ"></label><label class="field"><span>…більший на (років)</span><input type="number" id="calAO" value="${esc((cal.alt && cal.alt.offset) || '')}" placeholder="1847"></label></div>
+    <label class="field"><span>Свята — по одному в рядку: день.місяць Назва — примітка</span><textarea id="calH" rows="6" placeholder="15.1 День Єдності — проголошення Нового Сюзеренату">${esc(txt.holidays())}</textarea></label>
+    <label class="field"><span>Місяці на небі — по одному в рядку: Назва (родовий), період у днях, дата якоїсь повні д.м.р</span><textarea id="calMo" rows="2" placeholder="Лунаріс (Лунаріса), 30, 15.1.0">${esc(txt.moons())}</textarea></label>`,
+    buttons: [{label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => { const err = read(dlg); if (err){ toast(err); return false; } if (!cal.months.length){ toast('Потрібен хоча б один місяць'); return false; } C.calendar = cal; changed(); }}],
     onMount(dlg){ const box = $('#calM', dlg.el);
-      box.addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; read(dlg); cal.months.splice(+b.dataset.del, 1); box.innerHTML = rows(); });
-      $('#calAdd', dlg.el).addEventListener('click', () => { read(dlg); cal.months.push({name: 'Місяць ' + (cal.months.length + 1), gen: '', days: 30}); box.innerHTML = rows(); });
-      $('#calDef', dlg.el).addEventListener('click', () => { Object.assign(cal, clone(DEFAULT_CALENDAR)); box.innerHTML = rows(); $('#calW', dlg.el).value = cal.weekdays.join(', '); $('#calE', dlg.el).value = cal.era; $('#calWs', dlg.el).innerHTML = wsOpts(); });
-      $('#calW', dlg.el).addEventListener('change', () => { read(dlg); $('#calWs', dlg.el).innerHTML = wsOpts(); }); } });
-  function read(dlg){ cal.months = $$('.monthrow[data-i]', dlg.el).map(r => ({name: $('[data-k=name]', r).value.trim() || 'Місяць', gen: $('[data-k=gen]', r).value.trim(), days: Math.max(1, Math.min(999, parseInt($('[data-k=days]', r).value, 10) || 30))}));
+      box.addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; readMonths(dlg); cal.months.splice(+b.dataset.del, 1); box.innerHTML = rows(); });
+      $('#calAdd', dlg.el).addEventListener('click', () => { readMonths(dlg); cal.months.push({name: 'Місяць ' + (cal.months.length + 1), gen: '', days: 30}); box.innerHTML = rows(); });
+      $$('[data-preset]', dlg.el).forEach(b => b.addEventListener('click', () => { for (const k of Object.keys(cal)) delete cal[k]; Object.assign(cal, clone(b.dataset.preset === 'suz' ? SUZERAIN_CALENDAR : PLAIN_CALENDAR)); fill(dlg); }));
+      $('#calW', dlg.el).addEventListener('change', () => { readMonths(dlg); $('#calWs', dlg.el).innerHTML = wsOpts(); }); } });
+  function readMonths(dlg){ cal.months = $$('.monthrow[data-i]', dlg.el).map(r => ({name: $('[data-k=name]', r).value.trim() || 'Місяць', gen: $('[data-k=gen]', r).value.trim(), days: Math.max(1, Math.min(999, parseInt($('[data-k=days]', r).value, 10) || 30))}));
     cal.months.forEach(m => { if (!m.gen) delete m.gen; });
-    cal.weekdays = $('#calW', dlg.el).value.split(',').map(s => s.trim()).filter(Boolean); cal.era = $('#calE', dlg.el).value.trim(); const ws = $('#calWs', dlg.el); cal.weekStart = ws && ws.value !== '' ? Math.min(+ws.value, Math.max(0, cal.weekdays.length - 1)) : 0; } };
+    cal.weekdays = $('#calW', dlg.el).value.split(',').map(s => s.trim()).filter(Boolean); }
+  function read(dlg){ readMonths(dlg);
+    const ws = $('#calWs', dlg.el); cal.weekStart = ws && ws.value !== '' ? Math.min(+ws.value, Math.max(0, cal.weekdays.length - 1)) : 0;
+    cal.era = $('#calE', dlg.el).value.trim();
+    const y0 = parseInt($('#calY0', dlg.el).value, 10); if (isFinite(y0) && y0 !== 1) cal.firstYear = y0; else delete cal.firstYear;
+    const ae = $('#calAE', dlg.el).value.trim(); if (ae) cal.alt = {era: ae, offset: parseInt($('#calAO', dlg.el).value, 10) || 0}; else delete cal.alt;
+    cal.special = $('#calSp', dlg.el).value.split(',').map(s => s.trim().match(/^(\d+)\s+(.+)$/)).filter(Boolean).map(m => ({d: +m[1], name: m[2].trim()}));
+    if (!cal.special.length) delete cal.special;
+    const hol = [];
+    for (const ln of $('#calH', dlg.el).value.split('\n').map(s => s.trim()).filter(Boolean)){
+      const m = ln.match(/^(\d+)\.(\d+)\s+(.+?)(?:\s+[—–-]\s+(.+))?$/); if (!m) return 'Не зрозумів рядок свята: «' + ln + '»';
+      const mi = +m[2] - 1; if (mi < 0 || mi >= cal.months.length) return 'Немає місяця №' + m[2] + ': «' + ln + '»';
+      hol.push(Object.assign({m: mi, d: +m[1], name: m[3].trim()}, m[4] ? {note: m[4].trim()} : {})); }
+    if (hol.length) cal.holidays = hol; else delete cal.holidays;
+    const moons = [];
+    for (const ln of $('#calMo', dlg.el).value.split('\n').map(s => s.trim()).filter(Boolean)){
+      const m = ln.match(/^([^,(]+?)\s*(?:\(([^)]+)\))?\s*,\s*(\d+)\s*,\s*(\d+)\.(\d+)\.(-?\d+)$/); if (!m) return 'Не зрозумів рядок місяця: «' + ln + '»';
+      const mi = +m[5] - 1; if (mi < 0 || mi >= cal.months.length) return 'Немає місяця №' + m[5] + ': «' + ln + '»';
+      moons.push(Object.assign({name: m[1].trim(), period: Math.max(1, +m[3]), full: dateToDay(cal, +m[6], mi, Math.min(+m[4], mDays(cal.months[mi])))}, m[2] ? {gen: m[2].trim()} : {})); }
+    if (moons.length) cal.moons = moons; else delete cal.moons;
+    return null; } };
 
 // ---------- імпорт мапи ----------
 function editorLibrary(){ try { const l = JSON.parse(localStorage.getItem('suzerain-maps-v1:index') || '[]'); return Array.isArray(l) ? l.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)) : []; } catch (e){ return []; } }

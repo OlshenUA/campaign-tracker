@@ -20,7 +20,7 @@ function newCampaign(name){
     locs: {},           // id місця → {title, text, secret}: опис місця поверх мапи
     pins: [],           // мітки трекера: {id, x, y, type, size, label, hidden}
     calendar: cal,
-    now: dateToDay(cal, 1000, 0, 1),   // «сьогодні» в грі
+    now: dateToDay(cal, 66, 0, 1),     // «сьогодні» в грі: 1 Лихоночі 66 ЕР
     chars: [],          // {id, name, player, color, text, hidden}
     parties: [{id: 'g1', name: 'Загін', color: PARTY_COLORS[0]}],
     track: [],          // точки маршруту: {id, party, day, seq, x, y, loc, note}
@@ -29,6 +29,12 @@ function newCampaign(name){
     docs: [],           // роздатки: {id, title, type:'text'|'image', text, file, src, day, loc, hidden, secret}
   };
 }
+// Кампанії, створені ще зі звичайним календарем і без жодної дати, переходять на календар Сюзеренату (лише в майстра).
+function upgradeCalendar(C){
+  if (JSON.stringify(C.calendar) !== JSON.stringify(PLAIN_CALENDAR)) return false;
+  if (C.entries.length || C.track.length || C.docs.length || C.sessions.length) return false;
+  const old = dateToDay(PLAIN_CALENDAR, 1000, 0, 1); C.calendar = clone(SUZERAIN_CALENDAR);
+  if (C.now === old) C.now = dateToDay(C.calendar, 66, 0, 1); return true; }
 function migrateCampaign(C){
   C = C || {}; const d = newCampaign(C.name);
   for (const k in d){ if (C[k] === undefined || C[k] === null && k !== 'map') C[k] = d[k]; }

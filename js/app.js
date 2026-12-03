@@ -44,7 +44,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 // дані з бази → стан
 function applyDM(val, first){
-  val = val || {}; if (first){ T.dmSaved = {}; const C = {}; for (const k in val){ try { C[k] = JSON.parse(val[k]); T.dmSaved[k] = val[k]; } catch (e){ console.warn(k, e); } } T.C = migrateCampaign(C); return; }
+  val = val || {}; if (first){ T.dmSaved = {}; const C = {}; for (const k in val){ try { C[k] = JSON.parse(val[k]); T.dmSaved[k] = val[k]; } catch (e){ console.warn(k, e); } } T.C = migrateCampaign(C); if (upgradeCalendar(T.C)) scheduleFlush(); return; }
   let ch = false; for (const k in val){ if (val[k] === T.dmSaved[k]) continue; try { T.C[k] = JSON.parse(val[k]); T.dmSaved[k] = val[k]; ch = true; } catch (e){} }
   if (ch){ migrateCampaign(T.C); T.pubCache = null; refresh(); } }   // зміни з іншого пристрою майстра
 function applyPub(val){
@@ -95,17 +95,19 @@ function setDay(d){ if (!isFinite(d)) return; T.day = Math.round(d); refresh(); 
 function stepEvent(dir){ const ev = eventDays(V()); const d = dir > 0 ? ev.find(x => x > T.day) : ev.slice().reverse().find(x => x < T.day); if (d != null) setDay(d); else toast(dir > 0 ? 'Далі подій немає' : 'Раніше подій немає'); }
 function tlRange(){ const v = V(), ev = eventDays(v), now = v.now ?? 0; let lo = Math.min(now, T.day, ev.length ? ev[0] : now), hi = Math.max(now, T.day, ev.length ? ev[ev.length - 1] : now); if (hi - lo < 14) lo = hi - 14; return [lo, hi]; }
 function tlWhere(){ const v = V(); return (v.parties || []).map(p => { const at = partyAt(v, p.id, T.day); return at ? `${p.name}: ${pointName(v, at)}` : ''; }).filter(Boolean).join(' · '); }
-function tlSub(){ const v = V(), now = v.now ?? 0; return T.day === now ? 'сьогодні в грі' : T.day < now ? daysBetween(T.day, now) + ' тому' : 'через ' + daysBetween(T.day, now); }
+function tlSub(){ const v = V(), now = v.now ?? 0, rel = T.day === now ? 'сьогодні в грі' : T.day < now ? daysBetween(T.day, now) + ' тому' : 'через ' + daysBetween(T.day, now);
+  return [dayNote(v, T.day), rel].filter(Boolean).join(' · '); }
+function tlText(){ const v = V(); $('#tlD').textContent = fmtDay(v, T.day); $('#tlS').textContent = tlSub(); $('#tlB').title = fmtDayLong(v, T.day) + '\n\nКлік — вибрати дату'; }
 function renderTimeline(){
   const v = V(), [lo, hi] = tlRange(), ev = eventDays(v), pct = d => ((d - lo) / Math.max(1, hi - lo) * 100).toFixed(2), now = v.now ?? 0;
   $('#timeline').innerHTML = `<button class="btn" data-act="tlStep" data-k="-ev" title="Попередня подія (Shift+←)">⏮</button><button class="btn" data-act="tlStep" data-k="-1" title="Попередній день (←)">◀</button>
-    <button class="tl-date" data-act="tlPick" title="Вибрати дату"><span id="tlD">${esc(fmtDay(v, T.day))}</span><small id="tlS">${esc(tlSub())}</small></button>
+    <button class="tl-date" id="tlB" data-act="tlPick" title="${esc(fmtDayLong(v, T.day))}&#10;&#10;Клік — вибрати дату"><span id="tlD">${esc(fmtDay(v, T.day))}</span><small id="tlS">${esc(tlSub())}</small></button>
     <button class="btn" data-act="tlStep" data-k="1" title="Наступний день (→)">▶</button><button class="btn" data-act="tlStep" data-k="ev" title="Наступна подія (Shift+→)">⏭</button>
     <div class="tl-track"><div class="tl-ticks">${ev.map(d => `<i style="left:${pct(d)}%"></i>`).join('')}<i class="now" style="left:${pct(now)}%" title="Сьогодні в грі"></i></div><input type="range" id="tlRange" min="${lo}" max="${hi}" step="1" value="${T.day}" aria-label="Дата в грі"></div>
     ${T.day !== now ? `<button class="btn solid small" data-act="tlNow" title="Повернутися до «сьогодні» в грі">Сьогодні</button>${isDM() && !T.pov ? `<button class="btn solid small" data-act="setNow" data-from="tl" title="Зробити цю дату «сьогоднішньою» для всіх">Зробити сьогодні</button>` : ''}` : ''}
     <span class="tl-where" id="tlW" title="${esc(tlWhere())}">${esc(tlWhere())}</span>`;
   const r = $('#tlRange'); let t = null;
-  r.addEventListener('input', () => { T.day = +r.value; $('#tlD').textContent = fmtDay(v, T.day); $('#tlS').textContent = tlSub(); const w = tlWhere(); $('#tlW').textContent = w; mvDraw(); clearTimeout(t); t = setTimeout(() => { renderPop(); if (T.tab !== 'vis' && T.tab !== 'camp') renderTab(); }, 120); });
+  r.addEventListener('input', () => { T.day = +r.value; tlText(); const w = tlWhere(); $('#tlW').textContent = w; mvDraw(); clearTimeout(t); t = setTimeout(() => { renderPop(); if (T.tab !== 'vis' && T.tab !== 'camp') renderTab(); }, 120); });
   r.addEventListener('change', () => setDay(+r.value)); }
 ACT.tlStep = d => { const k = d.k; if (k === 'ev' || k === '-ev') stepEvent(k === 'ev' ? 1 : -1); else setDay(T.day + (+k)); };
 ACT.tlNow = () => setDay(V().now ?? 0);
