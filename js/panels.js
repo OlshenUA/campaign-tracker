@@ -30,11 +30,18 @@ ACT.tab = d => { T.tab = d.tab; renderTabs(); renderTab(); $('#tabBody').scrollT
 function locChip(v, id){ if (!elById(v, id)) return ''; const hid = dmView() && elHidden(T.C, id); return `<button class="chip ${hid ? 'hid' : ''}" data-act="loc" data-id="${esc(id)}" title="Показати на мапі">📍 ${esc(elName(v, id))}</button>`; }
 function charChip(v, id){ const c = charOf(v, id); if (!c) return ''; return `<span class="chip static ${c.hidden && dmView() ? 'hid' : ''}"><span class="dot" style="background:${esc(c.color || '#888')}"></span>${esc(c.name)}</span>`; }
 function docChip(v, id){ const d = docOf(v, id); if (!d) return ''; return `<button class="chip ${d.hidden && dmView() ? 'hid' : ''}" data-act="doc" data-id="${esc(id)}">${d.type === 'image' ? '🖼' : '📜'} ${esc(d.title || 'Без назви')}</button>`; }
+// Записи того самого дня (у досьє — лише цього місця): між ними можна міняти порядок.
+const sameDay = (v, en, at) => (v.entries || []).filter(e => (e.day ?? null) === (en.day ?? null) && (!at || (e.locs || []).includes(at)));
+const sameDayCount = (v, en, at) => sameDay(v, en, at).length;
+ACT.moveEntry = d => { const C = T.C, en = C.entries.find(e => e.id === d.id); if (!en) return;
+  const shown = sameDay(C, en, d.at).sort(byDay), i = shown.indexOf(en), nb = shown[i + (+d.dir)]; if (!nb) return;
+  const all = sameDay(C, en).sort(byDay), a = all.indexOf(en), b = all.indexOf(nb); all[a] = nb; all[b] = en;
+  all.forEach((e, k) => { e.seq = k + 1; }); changed(); };
 function entryHtml(v, en, o){ o = o || {}; const ses = sessionOf(v, en.session), dmv = dmView();
   const locs = (en.locs || []).filter(id => id !== o.at).map(id => locChip(v, id)).join(''), chars = (en.chars || []).map(id => charChip(v, id)).join(''), docs = (en.docs || []).map(id => docChip(v, id)).join('');
   return `<article class="entry k-${entryKind(en)} ${en.done ? 'done' : ''} ${en.hidden ? 'is-hidden' : ''} ${o.later && en.day > T.day ? 'later' : ''}">
     <div class="emeta"><button class="link" data-act="goDay" data-day="${en.day}" title="Перейти до цієї дати на таймлайні">${esc(fmtDay(v, en.day))}</button>${ses && !o.noSes ? ` · <span>сесія ${esc(ses.n)}</span>` : ''}${en.hidden && dmv ? ' · <span class="sec">приховано</span>' : ''}
-    ${dmv ? `<span class="etools"><button class="btn small" data-act="editEntry" data-id="${en.id}" title="Змінити">✎</button></span>` : ''}</div>
+    ${dmv ? `<span class="etools">${sameDayCount(v, en, o.at) > 1 ? `<button class="btn small" data-act="moveEntry" data-id="${en.id}" data-dir="-1" ${o.at ? `data-at="${esc(o.at)}"` : ''} title="Вище (раніше того ж дня)">↑</button><button class="btn small" data-act="moveEntry" data-id="${en.id}" data-dir="1" ${o.at ? `data-at="${esc(o.at)}"` : ''} title="Нижче (пізніше того ж дня)">↓</button>` : ''}<button class="btn small" data-act="editEntry" data-id="${en.id}" title="Змінити">✎</button></span>` : ''}</div>
     ${kindBadge(en)}${en.title ? `<h5>${esc(en.title)}</h5>` : ''}
     ${chars || locs || docs ? `<div class="chips">${chars}${locs}${docs}</div>` : ''}
     ${en.text ? `<div class="md">${md(en.text)}</div>` : ''}

@@ -125,7 +125,7 @@ function dossierHtml(id){
 // Усі записи, нотатки й знайдені роздатки в хронологічному порядку; глави — сесії або дні.
 function jwGroups(v){
   const jw = T.jw, q = (jw.q || '').trim().toLowerCase(), items = [];
-  for (const en of v.entries || []) if (entryMatches(v, en, q)) items.push({day: en.day, ses: en.session, o: 0, t: 'entry', x: en});
+  for (const en of v.entries || []) if (entryMatches(v, en, q)) items.push({day: en.day, ses: en.session, o: 0, c: en.seq || 0, t: 'entry', x: en});
   for (const n of allNotes()) if (!q || [n.text, n.author, (charOf(v, n.char) || {}).name, n.loc ? elName(v, n.loc) : ''].join(' ').toLowerCase().includes(q)) items.push({day: n.day ?? null, o: 2, c: n.created || 0, t: 'note', x: n});
   for (const d of v.docs || []) if (d.day != null && (!q || (d.title || '').toLowerCase().includes(q))) items.push({day: d.day, ses: d.session || null, o: 1, t: 'doc', x: d});
   for (const l of loreFor(v)) if ((l.day != null || l.session) && (!q || [l.title, l.section, l.text].join(' ').toLowerCase().includes(q))) items.push({day: l.day ?? null, ses: l.session || null, o: 1, t: 'lore', x: l});

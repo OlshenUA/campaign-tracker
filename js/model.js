@@ -26,7 +26,7 @@ function newCampaign(name){
     parties: [{id: 'g1', name: 'Загін', color: PARTY_COLORS[0]}],
     track: [],          // точки маршруту: {id, party, day, seq, x, y, loc, note}
     sessions: [],       // {id, n, title, real, text, secret}
-    entries: [],        // журнал: {id, day, session, title, text, locs[], chars[], docs[], hidden, secret}
+    entries: [],        // журнал: {id, day, seq /* порядок у межах дня */, session, title, text, locs[], chars[], docs[], hidden, secret}
     docs: [],           // роздатки: {id, title, type:'text'|'image', text, file, src, day, session, loc, hidden, secret}
     lore: [],           // знання (вкладка журналу): {id:'k…', title, section, locs: [id місць], day, session, text, src /* assets/….md */, img, to: [id персонажів; порожньо — усім], hidden, secret}
     news: [],           // газета: {id:'w…', title /* назва газети */, day, src /* зображення */, text, hidden}
