@@ -5,14 +5,14 @@
 // і встав сюди його конфіг (покроково — у SETUP.md). Цей конфіг не секретний: його бачить кожен відвідувач сайту,
 // а захищають дані правила з database.rules.json.
 const TRACKER_CONFIG = {
-  firebase: null,
-  // firebase: {
-  //   apiKey: '...',
-  //   authDomain: '<project>.firebaseapp.com',
-  //   databaseURL: 'https://<project>-default-rtdb.europe-west1.firebasedatabase.app',
-  //   projectId: '<project>',
-  //   appId: '...',
-  // },
+    apiKey: "AIzaSyA1kEosiYyQMCLp3ihaIns60LN0qUVC-as",
+    authDomain: "campaign-tracker-447bc.firebaseapp.com",
+    databaseURL: "https://campaign-tracker-447bc-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "campaign-tracker-447bc",
+    storageBucket: "campaign-tracker-447bc.firebasestorage.app",
+    messagingSenderId: "1036018763550",
+    appId: "1:1036018763550:web:861408eaba89b2fb21eb0f"
+  },
   firebaseSdk: '10.14.1',
   editorUrl: 'https://olshenua.github.io/suzerain-map-editor/',
 };
