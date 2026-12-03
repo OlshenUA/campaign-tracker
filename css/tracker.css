@@ -457,3 +457,9 @@ textarea.quick{width:100%;min-height:150px;background:rgba(255,255,255,.35);bord
   .st-img{width:64px;height:64px}
   .portrait{width:130px;height:130px}
 }
+
+/* стосунки: люди фракції — під нею з відступом */
+.st-item.member{margin-left:34px;padding-left:12px;border-left:2px solid rgba(42,27,14,.25)}
+.st-item.member .st-top h5{font-size:18px}
+.st-type{display:block;font:11px 'Old Standard TT',serif;text-transform:uppercase;letter-spacing:.1em;color:var(--ink2)}
+@media (max-width:860px){ .st-item.member{margin-left:14px} }

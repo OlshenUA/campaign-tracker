@@ -90,7 +90,7 @@ ACT.editChar = d => {
     <label class="check"><input type="checkbox" id="cH" ${c.hidden ? 'checked' : ''}> Приховати від гравців</label>`,
     buttons: [old && {label: 'Видалити', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити персонажа «' + c.name + '»? З записів журналу його теж буде прибрано.', 'Видалити', true))) return false;
         C.chars = C.chars.filter(x => x.id !== c.id); for (const e of C.entries) e.chars = (e.chars || []).filter(x => x !== c.id);
-        for (const o of C.status.concat(C.lore)) for (const f of ['who', 'to']) if (Array.isArray(o[f])){ o[f] = o[f].filter(x => x !== c.id); if (!o[f].length) delete o[f]; } changed(); }},
+        for (const o of C.status.concat(C.lore, C.docs)) for (const f of ['who', 'to', 'chars']) if (Array.isArray(o[f])){ o[f] = o[f].filter(x => x !== c.id); if (!o[f].length) delete o[f]; } changed(); }},
       {label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => { const name = val(dlg, '#cN').trim(); if (!name){ toast('Вкажи ім\'я'); return false; }
         Object.assign(c, {name, player: val(dlg, '#cP').trim(), color: val(dlg, '#cC'), img: cleanSrc(val(dlg, '#cImg')), text: val(dlg, '#cT').trim(), secret: val(dlg, '#cS').trim(), hidden: checked(dlg, '#cH')}); tidy(c); if (!c.hidden) delete c.hidden; if (!c.player) delete c.player; if (!c.img) delete c.img;
         if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, c); } else C.chars.push(c); changed(); }}]}); };
@@ -163,6 +163,7 @@ function editDoc(id, preset){
     <div class="row"><div class="field"><span>Коли знайдено</span>${dateInput(C, 'dDay', d.day ?? T.day)}</div><label class="field"><span>Сесія</span><select id="dSes"><option value="">— без сесії —</option>${C.sessions.slice().sort((a, b) => (+b.n || 0) - (+a.n || 0)).map(s => `<option value="${s.id}" ${s.id === d.session ? 'selected' : ''}>№${esc(s.n)}${s.title ? ' · ' + esc(s.title) : ''}</option>`).join('')}<option value="__new">+ нова сесія №${nextSessionN()}</option></select></label></div>
     <label class="field"><span>Де знайдено</span><select id="dLoc">${locSelectOptions(C, '— не вказано —', d.loc)}</select></label>
     <label class="field secret"><span>Таємне — лише майстер</span><textarea id="dSecret" rows="2">${esc(d.secret || '')}</textarea></label>
+    <div class="field"><span>Кому дісталась — нікого не вибрано: усьому загону (інакше — на аркуші персонажа)</span>${whoChecks(C, d.chars, 'data-dch')}</div>
     <label class="check"><input type="checkbox" id="dFound" ${d.hidden ? '' : 'checked'}> Гравці вже знайшли — показати їм</label>`;
   openDialog({title: old ? 'Роздатка' : 'Нова роздатка', body, wide: true,
     buttons: [old && {label: 'Видалити', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити роздатку «' + (d.title || 'Без назви') + '»?', 'Видалити', true))) return false;
@@ -172,13 +173,13 @@ function editDoc(id, preset){
         const type = ($('input[name=dType]:checked', dlg.el) || {}).value || 'text', day = readDateInput(C, 'dDay', dlg.el);
         const src = val(dlg, '#dSrc').trim().replace(/^\/+/, '');
         if (type === 'image' && !img && !d.file && !src){ toast('Вибери зображення або вкажи файл'); return false; }
-        Object.assign(d, {type, title: val(dlg, '#dTitle').trim(), text: val(dlg, '#dText').trim(), day, loc: val(dlg, '#dLoc') || null, secret: val(dlg, '#dSecret').trim(), hidden: !checked(dlg, '#dFound'), src});
+        Object.assign(d, {type, title: val(dlg, '#dTitle').trim(), text: val(dlg, '#dText').trim(), day, loc: val(dlg, '#dLoc') || null, secret: val(dlg, '#dSecret').trim(), hidden: !checked(dlg, '#dFound'), src, chars: $$('[data-dch]:checked', dlg.el).map(x => x.value)});
         let sv = val(dlg, '#dSes'); if (sv === '__new'){ const s = {id: newId('n'), n: nextSessionN(), title: '', real: todayISO()}; C.sessions.push(s); sv = s.id; } d.session = sv || null;
         if (!d.title){ toast('Дай роздатці назву'); return false; }
         if (type === 'image' && img && !src){ const fid = await putFile(img); if (d.file && d.file !== fid) dropFile(d.file); d.file = fid; }
         if ((type === 'text' || src) && d.file){ dropFile(d.file); d.file = null; }
         if (src) delete _srcText[srcUrl(src)];
-        tidy(d); if (!d.file) delete d.file; if (!d.src) delete d.src; if (!d.session) delete d.session; if (!d.hidden) delete d.hidden;
+        tidy(d); if (!d.file) delete d.file; if (!d.src) delete d.src; if (!d.session) delete d.session; if (!d.hidden) delete d.hidden; if (!d.chars.length) delete d.chars;
         if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, d); } else C.docs.push(d); changed(); }}],
     onMount(dlg){ mountAssets(dlg.el); const prev = $('#dPrev', dlg.el); const sync = () => { const im = ($('input[name=dType]:checked', dlg.el) || {}).value === 'image'; $('#dImgBox', dlg.el).hidden = !im; const hasSrc = !!$('#dSrc', dlg.el).value.trim();
         $('#dTextLbl', dlg.el).textContent = im ? 'Підпис або транскрипція (необов\'язково)' : hasSrc ? 'Текст (не потрібен: береться з файлу)' : 'Текст роздатки'; };

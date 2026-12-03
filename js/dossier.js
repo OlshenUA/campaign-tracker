@@ -138,7 +138,7 @@ function jwGroups(v){
       const span = ds.length ? (lo === hi ? fmtDay(v, lo, true) : fmtDay(v, lo, true) + ' — ' + fmtDay(v, hi, true)) : '';
       g.day = ds.length ? lo : null; g.title = s ? `Сесія ${s.n}${s.title ? ' · ' + s.title : ''}` : 'Поза сесіями';
       g.sub = [span, s && s.real ? 'зіграно ' + fmtRealDate(s.real) : ''].filter(Boolean).join(' · '); g.label = s ? `Сесія ${s.n}${span ? ' · ' + span : ''}` : 'Поза сесіями'; } }
-  return [...groups.values()].filter(g => g.items.length || (g.s && dmView() && !q)); }
+  return [...groups.values()].filter(g => g.items.length || (g.s && !q && (dmView() || g.s.text || g.s.title))); }
 function jwItemHtml(v, it){
   if (it.t === 'entry') return entryHtml(v, it.x, {noSes: T.jw.mode === 'ses', later: true});
   if (it.t === 'note') return noteHtml(v, it.x);
@@ -163,7 +163,7 @@ function journalWinHtml(){
   const opts = gs.map(g => `<option value="${esc(g.key)}" ${g.key === jw.at ? 'selected' : ''}>${esc(g.label)}</option>`).join('');
   const body = gs.map(g => `<section class="chapter jw-group" id="ch-g${esc(g.key)}" data-g="${esc(g.key)}" data-title="${esc(g.label)}"><h2>${esc(g.title)}${g.sub ? `<small>${esc(g.sub)}</small>` : ''}${g.s && dmView() ? `<button class="btn solid small" data-act="editSession" data-id="${g.s.id}" title="Змінити сесію">✎</button>` : ''}</h2>
       ${g.s && g.s.text ? `<div class="md">${md(g.s.text)}</div>` : ''}${g.s && dmView() && g.s.secret ? `<div class="secret md">${md(g.s.secret)}</div>` : ''}
-      ${g.items.map(it => jwItemHtml(v, it)).join('') || '<p class="muted">Записів ще немає.</p>'}</section>`).join('') || `<p class="muted">${jw.q ? 'Нічого не знайдено.' : 'Журнал поки порожній.'}</p>`;
+      ${g.items.map(it => jwItemHtml(v, it)).join('') || (g.s && g.s.text ? '' : '<p class="muted">Записів ще немає.</p>')}</section>`).join('') || `<p class="muted">${jw.q ? 'Нічого не знайдено.' : 'Журнал поки порожній.'}</p>`;
   return jwHead(tab) + `<div class="vtools">
     <div class="seg" role="group" aria-label="Групувати"><button class="btn small" data-act="jwMode" data-m="ses" aria-pressed="${jw.mode !== 'day'}">Сесії</button><button class="btn small" data-act="jwMode" data-m="day" aria-pressed="${jw.mode === 'day'}">Дні</button></div>
     <div class="jw-nav"><button class="btn small" data-act="jwStep" data-k="-1" title="Попередня">◀</button><select id="jwAt" aria-label="Перейти до">${opts}</select><button class="btn small" data-act="jwStep" data-k="1" title="Наступна">▶</button></div>
