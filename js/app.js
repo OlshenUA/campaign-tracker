@@ -18,7 +18,7 @@ const isDM = () => T.role === 'dm';
 let _pv = null;
 function playerView(){ const P = T.P, ch = T.charId; if (!P) return EMPTY_VIEW; if (_pv && _pv.P === P && _pv.ch === ch) return _pv.v;
   const n = (P.chars || []).filter(c => !c.hidden).length, ok = l => !Array.isArray(l) || !l.length || l.length >= n || (!!ch && l.includes(ch));
-  const v = Object.assign({}, P, {docs: (P.docs || []).filter(d => ok(d.chars)), status: (P.status || []).filter(s => ok(s.who)), lore: (P.lore || []).filter(l => !Array.isArray(l.to) || !l.to.length || (!!ch && l.to.includes(ch)))});
+  const v = Object.assign({}, P, {docs: (P.docs || []).filter(d => ok(d.chars)), status: (P.status || []).filter(s => ok(s.who)).map(s => s.levels ? Object.assign({}, s, {levels: ch && s.levels[ch] != null ? {[ch]: s.levels[ch]} : undefined}) : s), lore: (P.lore || []).filter(l => !Array.isArray(l.to) || !l.to.length || (!!ch && l.to.includes(ch)))});
   _pv = {P, ch, v}; return v; }
 function V(){ if (!isDM()) return playerView(); if (!T.pov) return T.C; return T.pubCache || (T.pubCache = migrateCampaign(derivePublic(T.C))); }
 function roomLink(){ return location.origin + location.pathname + '#' + T.room; }

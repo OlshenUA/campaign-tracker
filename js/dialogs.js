@@ -90,7 +90,8 @@ ACT.editChar = d => {
     <label class="check"><input type="checkbox" id="cH" ${c.hidden ? 'checked' : ''}> Приховати від гравців</label>`,
     buttons: [old && {label: 'Видалити', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити персонажа «' + c.name + '»? З записів журналу його теж буде прибрано.', 'Видалити', true))) return false;
         C.chars = C.chars.filter(x => x.id !== c.id); for (const e of C.entries) e.chars = (e.chars || []).filter(x => x !== c.id);
-        for (const o of C.status.concat(C.lore, C.docs)) for (const f of ['who', 'to', 'chars']) if (Array.isArray(o[f])){ o[f] = o[f].filter(x => x !== c.id); if (!o[f].length) delete o[f]; } changed(); }},
+        for (const o of C.status.concat(C.lore, C.docs)) for (const f of ['who', 'to', 'chars']) if (Array.isArray(o[f])){ o[f] = o[f].filter(x => x !== c.id); if (!o[f].length) delete o[f]; }
+        for (const o of C.status) if (o.levels){ delete o.levels[c.id]; if (!Object.keys(o.levels).length) delete o.levels; } changed(); }},
       {label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => { const name = val(dlg, '#cN').trim(); if (!name){ toast('Вкажи ім\'я'); return false; }
         Object.assign(c, {name, player: val(dlg, '#cP').trim(), color: val(dlg, '#cC'), img: cleanSrc(val(dlg, '#cImg')), text: val(dlg, '#cT').trim(), secret: val(dlg, '#cS').trim(), hidden: checked(dlg, '#cH')}); tidy(c); if (!c.hidden) delete c.hidden; if (!c.player) delete c.player; if (!c.img) delete c.img;
         if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, c); } else C.chars.push(c); changed(); }}]}); };

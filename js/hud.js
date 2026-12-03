@@ -153,15 +153,24 @@ const STATUS_KINDS = {
   perk: {name: 'Переваги', one: 'Перевага', hint: 'Непрямі ресурси загону: маєтки, зв\'язки, привілеї', ph: 'Напр.: Маєток «Блакитний Мак»'},
 };
 const REL_LEVELS = {'-3': 'Смертельні вороги', '-2': 'Ворожі', '-1': 'Насторожені', '0': 'Нейтральні', '1': 'Прихильні', '2': 'Дружні', '3': 'Союзники'};
-const relLevel = s => Math.max(-3, Math.min(3, Math.round(+s.level || 0)));
-function relBadge(s){ const l = relLevel(s), cls = l < 0 ? 'neg' : l > 0 ? 'pos' : 'neu';
+const clampLv = n => Math.max(-3, Math.min(3, Math.round(+n || 0)));
+const relLevel = s => clampLv(s.level);
+// Окреме ставлення до персонажів; гравець бачить лише своє (інше вже прибрано в playerView).
+const relChars = (v, s) => Object.keys(s.levels || {}).filter(id => charOf(v, id)).map(id => ({c: charOf(v, id), l: clampLv(s.levels[id])}));
+function relBadges(v, s){ const per = relChars(v, s);
+  if (!per.length) return relBadge(relLevel(s));
+  return `<div class="rels"><span class="rl" title="Ставлення до всього загону"><small>загін</small>${relBadge(relLevel(s))}</span>${per.map(x => `<span class="rl" title="Ставлення особисто до персонажа"><small>${esc(x.c.name)}</small>${relBadge(x.l)}</span>`).join('')}</div>`; }
+function relBadge(n){ const l = clampLv(n), cls = l < 0 ? 'neg' : l > 0 ? 'pos' : 'neu';
   return `<span class="rel ${cls}"><span class="pips">${[-3, -2, -1, 0, 1, 2, 3].map(i => `<i class="${(l < 0 && i >= l && i < 0) || (l > 0 && i <= l && i > 0) || (i === 0 && l === 0) ? 'on' : ''} ${i === 0 ? 'mid' : ''}"></i>`).join('')}</span>${esc(REL_LEVELS[l])}</span>`; }
 const isFaction = s => s.kind === 'relation' && s.rtype !== 'person';
 const facOf = (v, s) => s.kind === 'relation' && s.rtype === 'person' && s.faction ? (v.status || []).find(x => x.id === s.faction && isFaction(x)) : null;
-function statusItemHtml(v, s, o){ o = o || {}; const dmv = dmView(), who = (s.who || []).map(id => charChip(v, id)).join(''), fac = facOf(v, s);
-  return `<article class="st-item ${o.member ? 'member' : ''} ${s.hidden && dmv ? 'is-hidden' : ''}">${s.img ? `<img class="st-img" src="${esc(srcUrl(s.img))}" alt="" data-act="imgOpen" data-src="${esc(s.img)}" data-title="${esc(s.title || '')}" title="Клік — збільшити">` : ''}
-    <div class="st-main"><div class="st-top"><h5>${s.kind === 'relation' ? `<small class="st-type">${s.rtype === 'person' ? 'персонаж' + (fac && !o.member ? ' · ' + esc(fac.title) : '') : 'фракція'}</small>` : ''}${esc(s.title || 'Без назви')}</h5>${s.kind === 'relation' ? relBadge(s) : ''}${dmv ? `<button class="btn small" data-act="editStatus" data-id="${esc(s.id)}" title="Змінити">✎</button>` : ''}</div>
-      <div class="chips">${who || '<span class="chip static">увесь загін</span>'}${s.loc && elById(v, s.loc) ? locChip(v, s.loc) : ''}${s.hidden && dmv ? '<span class="chip static sec">приховано від гравців</span>' : ''}</div>
+function statusItemHtml(v, s, o){ o = o || {}; const dmv = dmView(), who = (s.who || []).map(id => charChip(v, id)).join(''), fac = facOf(v, s), rel = s.kind === 'relation', person = rel && s.rtype === 'person';
+  const nm = o.members ? o.members.length : 0, open = !!(T.stOpen || {})[s.id];
+  const tog = nm ? `<button class="btn small st-tog" data-act="facToggle" data-id="${esc(s.id)}" aria-expanded="${open}" title="${open ? 'Згорнути' : 'Показати людей фракції'}">${open ? '▾' : '▸'} ${plural(nm, 'персонаж', 'персонажі', 'персонажів')}</button>` : '';
+  const chips = `${who || (rel ? '' : '<span class="chip static">увесь загін</span>')}${s.loc && elById(v, s.loc) ? locChip(v, s.loc) : ''}${s.hidden && dmv ? '<span class="chip static sec">приховано від гравців</span>' : ''}`;
+  return `<article class="st-item ${o.member ? 'member' : ''} ${person ? 'person' : ''} ${s.hidden && dmv ? 'is-hidden' : ''}">${s.img ? `<img class="st-img" src="${esc(srcUrl(s.img))}" alt="" data-act="imgOpen" data-src="${esc(s.img)}" data-title="${esc(s.title || '')}" title="Клік — збільшити">` : ''}
+    <div class="st-main"><div class="st-top"><h5 ${o.member ? '' : `class="toc-sub" data-title="${esc(s.title || 'Без назви')}"`}>${s.kind === 'relation' && !o.member ? `<small class="st-type">${s.rtype === 'person' ? 'персонаж' + (fac && !o.member ? ' · ' + esc(fac.title) : '') : 'фракція'}</small>` : ''}${esc(s.title || 'Без назви')}</h5>${rel ? relBadges(v, s) : ''}${tog}${dmv ? `<button class="btn small" data-act="editStatus" data-id="${esc(s.id)}" title="Змінити">✎</button>` : ''}</div>
+      ${chips ? `<div class="chips">${chips}</div>` : ''}
       ${s.text ? `<div class="md">${md(s.text)}</div>` : ''}${dmv && s.secret ? `<div class="secret md">${md(s.secret)}</div>` : ''}</div></article>`; }
 function statusHtml(){
   const v = V(), dmv = dmView(), all = v.status || []; let ch = '';
@@ -170,12 +179,13 @@ function statusHtml(){
     let inner;
     if (k === 'relation'){   // фракція, під нею — її люди (зі своїм ставленням); далі люди без фракції
       const facs = arr.filter(isFaction), loose = arr.filter(s => !isFaction(s) && !facOf(v, s));
-      inner = facs.map(f => statusItemHtml(v, f) + arr.filter(s => facOf(v, s) === f).map(s => statusItemHtml(v, s, {member: true})).join('')).join('') + loose.map(s => statusItemHtml(v, s)).join('');
+      inner = facs.map(f => { const ms = arr.filter(s => facOf(v, s) === f); return statusItemHtml(v, f, {members: ms}) + ((T.stOpen || {})[f.id] ? `<div class="st-members">${ms.map(s => statusItemHtml(v, s, {member: true})).join('')}</div>` : ''); }).join('') + loose.map(s => statusItemHtml(v, s)).join('');
     } else inner = arr.map(s => statusItemHtml(v, s)).join('');
     ch += chapter('st-' + k, K.name, inner || `<p class="muted">${esc(K.hint)}.</p>`, {tools: dmv ? ` <button class="btn solid small" data-act="newStatus" data-kind="${k}">+ ${esc(K.one)}</button>` : ''}); }
   if (!ch) ch = '<p class="muted" style="text-align:center">Майстер ще нічого не записав.</p>';
   return `<div class="vhead"><div class="vtitle"><small class="vkind">${esc(v.name || '')}</small><h3>Статус загону</h3></div><button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div>
     <div class="vbody book"><nav class="toc" aria-label="Зміст"></nav><article class="page"><header class="page-title"><div class="vkind">${esc(v.name || '')}</div><h1>Статус загону</h1><div class="orn">❦</div></header>${ch}</article></div>`; }
+ACT.facToggle = d => { T.stOpen = T.stOpen || {}; T.stOpen[d.id] = !T.stOpen[d.id]; renderView(); };
 ACT.statusWin = () => { if (T.view && T.view.t === 'status'){ closeViewAnimated(); return; } openView({t: 'status'}); };
 ACT.newStatus = d => editStatus(null, d.kind);
 ACT.editStatus = d => editStatus(d.id);
@@ -187,8 +197,10 @@ function editStatus(id, kind){
       <div class="toolrow" id="stRB"><label class="check" style="margin:0"><input type="radio" name="stR" value="faction" ${s.rtype !== 'person' ? 'checked' : ''}> Фракція</label><label class="check" style="margin:0"><input type="radio" name="stR" value="person" ${s.rtype === 'person' ? 'checked' : ''}> Персонаж світу</label>
         <label class="field" id="stFB" style="margin:0;flex:1 1 200px"><select id="stF"><option value="">— без фракції —</option>${C.status.filter(x => isFaction(x) && x.id !== s.id).map(f => `<option value="${esc(f.id)}" ${f.id === s.faction ? 'selected' : ''}>з фракції: ${esc(f.title)}</option>`).join('')}</select></label></div>
       <div class="row"><label class="field"><span id="stTL">Назва</span><input type="text" id="stT" value="${esc(s.title || '')}"></label>
-        <label class="field" id="stLvB"><span>Ставлення</span><select id="stLv">${[3, 2, 1, 0, -1, -2, -3].map(l => `<option value="${l}" ${l === relLevel(s) ? 'selected' : ''}>${l > 0 ? '+' + l : l} · ${esc(REL_LEVELS[l])}</option>`).join('')}</select></label>
+        <label class="field" id="stLvB"><span>Ставлення до загону</span><select id="stLv">${[3, 2, 1, 0, -1, -2, -3].map(l => `<option value="${l}" ${l === relLevel(s) ? 'selected' : ''}>${l > 0 ? '+' + l : l} · ${esc(REL_LEVELS[l])}</option>`).join('')}</select></label>
         <label class="field" id="stLocB"><span>Де (необов'язково)</span><select id="stLoc">${locSelectOptions(C, '— не прив\'язано до місця —', s.loc)}</select></label></div>
+      <div class="field" id="stPerB"><span>Окремо до персонажів — «як до загону», якщо не відрізняється. Гравець бачить лише ставлення до свого персонажа</span><div class="lvrow">${C.chars.map(c => { const has = s.levels && s.levels[c.id] != null;
+        return `<label class="field"><span>${esc(c.name)}</span><select data-lvc="${esc(c.id)}"><option value="">як до загону</option>${[3, 2, 1, 0, -1, -2, -3].map(l => `<option value="${l}" ${has && clampLv(s.levels[c.id]) === l ? 'selected' : ''}>${l > 0 ? '+' + l : l} · ${esc(REL_LEVELS[l])}</option>`).join('')}</select></label>`; }).join('') || '<span class="hint">Персонажів ще немає.</span>'}</div></div>
       <div class="field"><span id="stWL">Кого стосується — нікого не вибрано: увесь загін</span>${whoChecks(C, s.who, 'data-who')}</div>
       <label class="field"><span>Зображення (необов'язково) — файл з assets/</span>${assetInput('stImg', s.img, 'assets/блакитний-мак.jpg', 'img')}</label><img class="imgprev" id="stPrev" alt="" ${s.img ? `src="${esc(srcUrl(s.img))}"` : 'hidden'}>
       <label class="field"><span>Опис — що це означає, що дає</span><textarea id="stX" rows="6">${esc(s.text || '')}</textarea></label>
@@ -202,15 +214,16 @@ function editStatus(id, kind){
           level: k === 'relation' ? +val(dlg, '#stLv') : 0, loc: val(dlg, '#stLoc') || null,
           rtype: k === 'relation' && ($('input[name=stR]:checked', dlg.el) || {}).value === 'person' ? 'person' : null, faction: null, who: $$('[data-who]:checked', dlg.el).map(x => x.value), hidden: !checked(dlg, '#stV')});
         if (s.rtype === 'person') s.faction = val(dlg, '#stF') || null;
+        s.levels = {}; if (k === 'relation') for (const x of $$('[data-lvc]', dlg.el)) if (x.value !== '') s.levels[x.dataset.lvc] = +x.value;
         if (!s.title){ toast('Дай назву'); return false; }
-        tidy(s); for (const f of ['img', 'loc', 'rtype', 'faction']) if (!s[f]) delete s[f]; if (!s.level) delete s.level; if (!s.who.length) delete s.who; if (!s.hidden) delete s.hidden;
+        tidy(s); for (const f of ['img', 'loc', 'rtype', 'faction']) if (!s[f]) delete s[f]; if (!s.level) delete s.level; if (!s.who.length) delete s.who; if (!Object.keys(s.levels).length) delete s.levels; if (!s.hidden) delete s.hidden;
         if (old){ for (const x of Object.keys(old)) delete old[x]; Object.assign(old, s); } else C.status.push(s); changed(); }}],
     onMount(dlg){ bindPreview(dlg, '#stImg', '#stPrev');
       const sync = () => { const k = ($('input[name=stK]:checked', dlg.el) || {}).value, person = ($('input[name=stR]:checked', dlg.el) || {}).value === 'person';
-        $('#stLvB', dlg.el).hidden = k !== 'relation'; $('#stLocB', dlg.el).hidden = k !== 'region'; $('#stRB', dlg.el).hidden = k !== 'relation'; $('#stFB', dlg.el).hidden = !person;
+        $('#stLvB', dlg.el).hidden = k !== 'relation'; $('#stPerB', dlg.el).hidden = k !== 'relation'; $('#stLocB', dlg.el).hidden = k !== 'region'; $('#stRB', dlg.el).hidden = k !== 'relation'; $('#stFB', dlg.el).hidden = !person;
         $('#stTL', dlg.el).textContent = k === 'relation' ? (person ? 'Ім\'я персонажа' : 'Назва фракції') : 'Назва';
         $('#stT', dlg.el).placeholder = k === 'relation' && person ? 'Напр.: Барон Вальд' : (STATUS_KINDS[k] || {}).ph || '';
-        $('#stWL', dlg.el).textContent = k === 'relation' ? 'Як ставиться — до кого (нікого не вибрано: до всього загону)' : 'Кого стосується — нікого не вибрано: увесь загін'; };
+        $('#stWL', dlg.el).textContent = k === 'relation' ? 'Кого стосується — бачать лише вони (нікого не вибрано: усі)' : 'Кого стосується — нікого не вибрано: увесь загін'; };
       $$('input[name=stK], input[name=stR]', dlg.el).forEach(r => r.addEventListener('change', sync)); sync(); } }); }
 
 // ---------- знання ----------

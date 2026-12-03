@@ -502,3 +502,19 @@ h3.lore-t{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;font:400
 h3.lore-t small{font:13px 'Old Standard TT',serif;color:var(--ink2)}
 h3.lore-t .btn{margin-left:auto}
 .lore-item.is-hidden h3.lore-t{color:var(--secret)}
+
+/* статус: ставлення до загону й до персонажів; люди фракції компактні й згортаються */
+.rels{display:flex;flex-wrap:wrap;gap:4px 14px}
+.rl{display:inline-flex;flex-direction:column;gap:1px}
+.rl small{font:11px 'Old Standard TT',serif;color:var(--ink2);text-transform:uppercase;letter-spacing:.06em}
+.st-tog{font-size:13px}
+.st-top h5.toc-sub{scroll-margin-top:10px}
+.st-members{margin:-8px 0 14px}
+.st-item.person{gap:10px;padding:2px 0 8px;margin:0 0 8px}
+.st-item.person .st-img{width:48px;height:48px}
+.st-item.person .st-top h5{font-size:17px}
+.st-item.person .md{font-size:15.5px;line-height:1.35}
+.st-item.person .md p{margin:2px 0}
+.st-item.member{margin-left:28px;padding-left:10px}
+.lvrow{display:flex;flex-wrap:wrap;gap:6px 12px}
+.lvrow .field{flex:1 1 180px;margin:0}

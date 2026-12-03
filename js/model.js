@@ -31,7 +31,7 @@ function newCampaign(name){
     docs: [],           // роздатки: {id, title, type:'text'|'image', text, file, src, day, session, loc, hidden, secret}
     lore: [],           // знання (вкладка журналу): {id:'k…', title, section, locs: [id місць], day, session, text, src /* assets/….md */, img, to: [id персонажів; порожньо — усім], hidden, secret}
     news: [],           // газета: {id:'w…', title /* назва газети */, day, src /* зображення */, text, hidden}
-    status: [],         // статус загону: {id:'z…', kind:'relation'|'problem'|'region'|'perk', title, text, img, level /* -3…3 для relation */, who: [id персонажів; порожньо — загін], loc, hidden, secret}
+    status: [],         // статус загону: {id:'z…', kind:'relation'|'problem'|'region'|'perk', title, text, img, level /* -3…3: ставлення до загону */, levels /* {id персонажа: -3…3} — окремо до персонажа */, who: [id персонажів; порожньо — загін], loc, hidden, secret}
   };
 }
 // Кампанії, створені ще зі звичайним календарем і без жодної дати, переходять на календар Сюзеренату (лише в майстра).
