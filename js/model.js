@@ -28,7 +28,7 @@ function newCampaign(name){
     sessions: [],       // {id, n, title, real, text, secret}
     entries: [],        // журнал: {id, day, session, title, text, locs[], chars[], docs[], hidden, secret}
     docs: [],           // роздатки: {id, title, type:'text'|'image', text, file, src, day, session, loc, hidden, secret}
-    lore: [],           // знання (вкладка журналу): {id:'k…', title, text, src /* assets/….md */, img, to: [id персонажів; порожньо — усім], hidden, secret}
+    lore: [],           // знання (вкладка журналу): {id:'k…', title, section, locs: [id місць], day, session, text, src /* assets/….md */, img, to: [id персонажів; порожньо — усім], hidden, secret}
     news: [],           // газета: {id:'w…', title /* назва газети */, day, src /* зображення */, text, hidden}
     status: [],         // статус загону: {id:'z…', kind:'relation'|'problem'|'region'|'perk', title, text, img, level /* -3…3 для relation */, who: [id персонажів; порожньо — загін], loc, hidden, secret}
   };

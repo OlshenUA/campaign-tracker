@@ -31,7 +31,7 @@ function mountAssets(root){ $$('datalist[data-assets]', root).forEach(async dl =
 // ---------- коли місце було задіяне ----------
 function locDays(v, id){
   const m = new Map(), add = (day, sid) => { if (day == null) return; const o = m.get(day) || {day, ses: new Set()}; const s = sessionOf(v, sid); if (s) o.ses.add(s.n); m.set(day, o); };
-  for (const en of entriesAt(v, id)) add(en.day, en.session); for (const t of visitsAt(v, id)) add(t.day); for (const d of docsAt(v, id)) add(d.day, d.session);
+  for (const en of entriesAt(v, id)) add(en.day, en.session); for (const t of visitsAt(v, id)) add(t.day); for (const d of docsAt(v, id)) add(d.day, d.session); for (const l of loreAt(v, id)) add(l.day, l.session);
   for (const o of m.values()) if (!o.ses.size) for (const en of v.entries || []) if (en.day === o.day){ const s = sessionOf(v, en.session); if (s) o.ses.add(s.n); }
   return [...m.values()].sort((a, b) => a.day - b.day); }
 function dayChips(v, days){ return `<div class="chips">${days.map(o => `<button class="chip ${o.day > T.day ? 'later' : ''}" data-act="goDay" data-day="${o.day}" title="Перейти до цієї дати">${esc(fmtDay(v, o.day, true))}${o.ses.size ? ' · сесія ' + [...o.ses].sort((a, b) => a - b).join(', ') : ''}</button>`).join('')}</div>`; }
@@ -103,6 +103,9 @@ function dossierHtml(id){
   const list = (arr, empty) => arr.map(en => entryHtml(v, en, {at: id})).join('') || `<p class="muted">${empty}</p>`;
   let ch = '';
   descChapters(L.more).forEach((c, i) => { ch += chapter('d' + i, c.title, `<div class="md">${md(c.text)}</div>`); });
+  const kn = loreAt(v, id);
+  if (kn.length) ch += chapter('lore', dmv ? 'Знання про це місце' : 'Ваші знання про це місце', kn.map(l => { const p = loreParts(v, l);
+    return `<article class="lore-item ${l.hidden && dmv ? 'is-hidden' : ''}"><h3 class="toc-sub lore-t" data-title="${esc(l.title || 'Без назви')}">${esc(l.title || 'Без назви')}${p.sub ? `<small>${esc(p.sub)}</small>` : ''}${p.tools}</h3>${p.body.replace(/^<div class="chips">[\s\S]*?<\/div>/, '')}</article>`; }).join(''));
   if (es.length || dmv) ch += chapter('log', 'Журнал', list(of('event'), 'Тут ще нічого не сталося.'), {tools: add('event', 'Подія')});
   if (of('moment').length || dmv) ch += chapter('moments', 'Пам\'ятні моменти', list(of('moment'), 'Ще немає.'), {tools: add('moment', 'Момент')});
   if (hooks.length || dmv) ch += chapter('hooks', 'Зачіпки', list(hooks, 'Ще немає.'), {sub: hooks.length ? `${hooks.filter(x => !x.done).length} відкрито` : '', tools: add('hook', 'Зачіпка')});
@@ -125,6 +128,7 @@ function jwGroups(v){
   for (const en of v.entries || []) if (entryMatches(v, en, q)) items.push({day: en.day, ses: en.session, o: 0, t: 'entry', x: en});
   for (const n of allNotes()) if (!q || [n.text, n.author, (charOf(v, n.char) || {}).name, n.loc ? elName(v, n.loc) : ''].join(' ').toLowerCase().includes(q)) items.push({day: n.day ?? null, o: 2, c: n.created || 0, t: 'note', x: n});
   for (const d of v.docs || []) if (d.day != null && (!q || (d.title || '').toLowerCase().includes(q))) items.push({day: d.day, ses: d.session || null, o: 1, t: 'doc', x: d});
+  for (const l of loreFor(v)) if ((l.day != null || l.session) && (!q || [l.title, l.section, l.text].join(' ').toLowerCase().includes(q))) items.push({day: l.day ?? null, ses: l.session || null, o: 1, t: 'lore', x: l});
   for (const n of v.news || []) if (n.day != null && (!q || [n.title, n.text].join(' ').toLowerCase().includes(q))) items.push({day: n.day, o: 1, t: 'news', x: n});
   const sesOfDay = new Map(); for (const en of (v.entries || []).slice().sort(byDay)) if (en.session && !sesOfDay.has(en.day)) sesOfDay.set(en.day, en.session);
   for (const it of items) if (it.t !== 'entry' && !it.ses) it.ses = it.day != null ? sesOfDay.get(it.day) || null : null;
@@ -147,6 +151,7 @@ function jwGroups(v){
 function jwItemHtml(v, it){
   if (it.t === 'entry') return entryHtml(v, it.x, {noSes: T.jw.mode === 'ses', later: true});
   if (it.t === 'note') return noteHtml(v, it.x);
+  if (it.t === 'lore'){ const l = it.x; return `<div class="jw-found ${l.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${l.day != null ? esc(fmtDay(v, l.day, true)) + ' · ' : ''}нові знання:</span> <button class="chip" data-act="loreOpen" data-id="${esc(l.id)}">📜 ${esc(l.title || 'Без назви')}</button>${(l.locs || []).map(x => locChip(v, x)).join('')}</div>`; }
   if (it.t === 'news'){ const n = it.x; return `<div class="jw-found ${n.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${esc(fmtDay(v, n.day, true))} · вийшла газета:</span> <button class="chip" data-act="newsOpen" data-id="${esc(n.id)}">📰 ${esc(n.title || 'Газета')}</button></div>`; }
   const d = it.x; return `<div class="jw-found ${d.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${esc(fmtDay(v, d.day, true))} · знайдено:</span> ${docChip(v, d.id)}${d.loc && elById(v, d.loc) ? ' ' + locChip(v, d.loc) : ''}</div>`; }
 const JW_TABS = [['chron', 'Хроніка'], ['lore', 'Знання'], ['docs', 'Роздатки']];

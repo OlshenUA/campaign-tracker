@@ -216,15 +216,17 @@ function editStatus(id, kind){
 // ---------- знання ----------
 // Гравцю — відкрите всім і відкрите його персонажу; майстру (і «очима гравців») — усе.
 function loreFor(v){ const all = v.lore || []; if (isDM()) return all; return all.filter(l => !(l.to || []).length || (l.to || []).includes(T.charId)); }
+const loreAt = (v, id) => loreFor(v).filter(l => (l.locs || []).includes(id));
 const _loreLoading = {};
 function srcTextNow(src){ const u = srcUrl(src); if (u in _srcText) return _srcText[u];
   if (!_loreLoading[u]){ _loreLoading[u] = 1; docText({src}).then(t => { if (t == null) _srcText[u] = `*Не вдалося завантажити ${src}.*`; delete _loreLoading[u]; renderView(); }); } return null; }
 // Знання групуються за секціями (l.section): секція — глава, знання в ній — підпункти змісту. Без секцій — кожне знання окремою главою.
 const loreSections = v => [...new Set((v.lore || []).map(l => (l.section || '').trim()).filter(Boolean))];
 function loreParts(v, l){ const dmv = dmView(), t = l.src ? srcTextNow(l.src) : l.text, to = (l.to || []).map(id => (charOf(v, id) || {}).name).filter(Boolean);
-  return {sub: [to.length ? 'для: ' + to.join(', ') : '', l.hidden && dmv ? 'приховано від гравців' : ''].filter(Boolean).join(' · '),
+  const meta = [l.day != null ? fmtDay(v, l.day, true) : '', sessionOf(v, l.session) ? 'сесія ' + sessionOf(v, l.session).n : ''].filter(Boolean).join(' · '), locs = (l.locs || []).map(x => locChip(v, x)).join('');
+  return {sub: [meta, to.length ? 'для: ' + to.join(', ') : '', l.hidden && dmv ? 'приховано від гравців' : ''].filter(Boolean).join(' · '), locs,
     tools: dmv ? ` <button class="btn solid small" data-act="editLore" data-id="${esc(l.id)}">✎</button>` : '',
-    body: `${l.img ? `<img class="dos-img" src="${esc(srcUrl(l.img))}" alt="" data-act="zoomImg" title="Клік — збільшити">` : ''}${t == null ? '<p class="muted">Завантаження…</p>' : `<div class="md notoc">${md(t)}</div>`}${l.src && l.text ? `<div class="md notoc">${md(l.text)}</div>` : ''}${dmv && l.secret ? `<div class="secret md notoc">${md(l.secret)}</div>` : ''}`}; }
+    body: `${locs ? `<div class="chips">${locs}</div>` : ''}${l.img ? `<img class="dos-img" src="${esc(srcUrl(l.img))}" alt="" data-act="zoomImg" title="Клік — збільшити">` : ''}${t == null ? '<p class="muted">Завантаження…</p>' : `<div class="md notoc">${md(t)}</div>`}${l.src && l.text ? `<div class="md notoc">${md(l.text)}</div>` : ''}${dmv && l.secret ? `<div class="secret md notoc">${md(l.secret)}</div>` : ''}`}; }
 function loreBody(v){ const dmv = dmView(), ls = loreFor(v);
   if (!ls.length) return `<p class="muted" style="text-align:center">${dmv ? 'Тут — довідки про світ, які ти відкриваєш гравцям: усім або окремим персонажам, розкладені по секціях (боги, магія…). «+ Знання» вгорі.' : 'Поки що нічого не відомо.'}</p>`;
   const secs = loreSections(v).filter(s => ls.some(l => (l.section || '').trim() === s)), loose = ls.filter(l => !(l.section || '').trim());
@@ -238,13 +240,18 @@ ACT.newLore = d => editLore(null, d && d.section);
 ACT.editLore = d => editLore(d.id);
 function editLore(id, section){
   const C = T.C, old = id && C.lore.find(x => x.id === id); if (id && !old) return;
-  const l = old ? clone(old) : {id: newId('k'), title: '', section: section || '', text: '', src: '', img: '', to: [], hidden: true};
+  const l = old ? clone(old) : {id: newId('k'), title: '', section: section || '', text: '', src: '', img: '', to: [], locs: T.sel && elById(C, T.sel) ? [T.sel] : [], hidden: true};
+  if (!Array.isArray(l.locs)) l.locs = [];
+  const ses = C.sessions.slice().sort((a, b) => (+b.n || 0) - (+a.n || 0));
   openDialog({title: old ? l.title || 'Знання' : 'Нові знання', wide: true,
     body: `<div class="row"><label class="field"><span>Назва</span><input type="text" id="kT" value="${esc(l.title || '')}" placeholder="Напр.: Орден Сивого Ока"></label>
       <label class="field"><span>Секція — виберіть або впишіть нову (порожньо — «Загальне»)</span><input type="text" id="kSec" list="kSecL" value="${esc(l.section || '')}" placeholder="Напр.: Боги, Магія, Фракції"><datalist id="kSecL">${loreSections(C).map(s => `<option value="${esc(s)}">`).join('')}</datalist></label></div>
       <label class="field"><span>Зображення згори (необов'язково) — файл з assets/</span>${assetInput('kImg', l.img, 'assets/орден.jpg', 'img')}</label><img class="imgprev" id="kPrev" alt="" ${l.img ? `src="${esc(srcUrl(l.img))}"` : 'hidden'}>
       <label class="field"><span>Текст: # заголовок, **жирний**, *курсив*, > цитата, - список; зображення в тексті — ![підпис](assets/файл.jpg)</span><textarea id="kX" rows="14">${esc(l.text || '')}</textarea></label>
       <label class="field"><span>Або текст з файлу .md у assets/ (тоді поле вище — доповнення під ним)</span>${assetInput('kSrc', l.src, 'assets/орден-сивого-ока.md', 'txt')}</label>
+      <div class="field"><span>Про які місця — у їхньому досьє з'явиться «Ваші знання про це місце»</span><div class="chips" id="kLocs"></div><select id="kLocAdd">${locSelectOptions(C, '+ додати місце…', null, T.sel)}</select></div>
+      <div class="row"><div class="field"><label class="check" style="margin:0 0 4px"><input type="checkbox" id="kDo" ${l.day != null ? 'checked' : ''}> Коли дізналися (дата в грі)</label><div id="kDayBox">${dateInput(C, 'kD', l.day ?? T.day)}</div></div>
+        <label class="field"><span>Сесія — тоді знання з'явиться в хроніці журналу</span><select id="kSes"><option value="">— без сесії —</option>${ses.map(s => `<option value="${s.id}" ${s.id === l.session ? 'selected' : ''}>№${esc(s.n)}${s.title ? ' · ' + esc(s.title) : ''}</option>`).join('')}</select></label></div>
       <div class="field"><span>Кому відкрито — нікого не вибрано: усім</span>${whoChecks(C, l.to, 'data-to')}</div>
       <label class="field secret"><span>Таємне — лише майстер</span><textarea id="kS" rows="2">${esc(l.secret || '')}</textarea></label>
       <label class="check"><input type="checkbox" id="kV" ${l.hidden ? '' : 'checked'}> Відкрито гравцям</label>
@@ -252,9 +259,15 @@ function editLore(id, section){
     buttons: [old && {label: 'Видалити', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити «' + (l.title || 'знання') + '»?', 'Видалити', true))) return false; C.lore = C.lore.filter(x => x.id !== id); changed(); }},
       {label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => {
         Object.assign(l, {title: val(dlg, '#kT').trim(), section: val(dlg, '#kSec').trim(), text: val(dlg, '#kX').trim(), src: cleanSrc(val(dlg, '#kSrc')), img: cleanSrc(val(dlg, '#kImg')), secret: val(dlg, '#kS').trim(),
-          to: $$('[data-to]:checked', dlg.el).map(x => x.value), hidden: !checked(dlg, '#kV')});
+          to: $$('[data-to]:checked', dlg.el).map(x => x.value), hidden: !checked(dlg, '#kV'),
+          day: checked(dlg, '#kDo') ? readDateInput(C, 'kD', dlg.el) : null, session: val(dlg, '#kSes') || null});
+        if (checked(dlg, '#kDo') && l.day == null){ toast('Перевір дату'); return false; }
         if (!l.title){ toast('Дай назву'); return false; } if (!l.text && !l.src){ toast('Додай текст або файл'); return false; }
         if (l.src) delete _srcText[srcUrl(l.src)];
-        tidy(l); for (const f of ['src', 'img', 'section']) if (!l[f]) delete l[f]; if (!l.to.length) delete l.to; if (!l.hidden) delete l.hidden;
+        tidy(l); for (const f of ['src', 'img', 'section', 'session']) if (!l[f]) delete l[f]; if (l.day == null) delete l.day; if (!l.to.length) delete l.to; if (!l.locs.length) delete l.locs; if (!l.hidden) delete l.hidden;
         if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, l); } else C.lore.push(l); changed(); }}],
-    onMount(dlg){ bindPreview(dlg, '#kImg', '#kPrev'); } }); }
+    onMount(dlg){ bindPreview(dlg, '#kImg', '#kPrev');
+      const dd = () => { $('#kDayBox', dlg.el).hidden = !checked(dlg, '#kDo'); }; $('#kDo', dlg.el).addEventListener('change', dd); dd();
+      const box = $('#kLocs', dlg.el), draw = () => { box.innerHTML = l.locs.map(x => `<span class="chip static">📍 ${esc(elName(C, x))}<button type="button" class="link rm" data-rm="${esc(x)}" aria-label="Прибрати">×</button></span>`).join('') || '<span class="hint" style="margin:0">не прив\'язано до місць</span>'; };
+      draw(); box.addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b){ l.locs = l.locs.filter(x => x !== b.dataset.rm); draw(); } });
+      $('#kLocAdd', dlg.el).addEventListener('change', e => { const x = e.target.value; if (x && !l.locs.includes(x)) l.locs.push(x); e.target.value = ''; draw(); }); } }); }
