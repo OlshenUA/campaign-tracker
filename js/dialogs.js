@@ -29,13 +29,16 @@ async function docText(d){ if (!d.src) return d.text || '';
 function dropFile(fid){ if (!fid) return; delete T.files[fid]; store.remove(roomPath(T.room, 'dmfiles/' + fid)).catch(e => console.warn(e)); }
 
 // ---------- записи журналу ----------
-ACT.newEntry = d => editEntry(null, d.loc ? {locs: [d.loc]} : null);
+ACT.newEntry = d => editEntry(null, Object.assign(d.loc ? {locs: [d.loc]} : {}, d.kind && d.kind !== 'event' ? {kind: d.kind} : {}));
 ACT.editEntry = d => editEntry(d.id);
 function editEntry(id, preset){
   const C = T.C, old = id && C.entries.find(e => e.id === id); if (id && !old) return;
   const en = old ? clone(old) : Object.assign({id: newId('e'), day: T.day, session: lastSessionId(), title: '', text: '', locs: [], chars: [], docs: [], hidden: false, secret: ''}, preset || {});
   const party = partyOf(C, T.party) || C.parties[0], ses = C.sessions.slice().sort((a, b) => (+b.n || 0) - (+a.n || 0));
-  const body = `<label class="field"><span>Заголовок</span><input type="text" id="enTitle" value="${esc(en.title)}" placeholder="Напр.: Засідка біля Порожнього Піку"></label>
+  const kind = entryKind(en);
+  const body = `<div class="toolrow kinds">${Object.keys(ENTRY_KINDS).map(k => `<label class="check" style="margin:0"><input type="radio" name="enKind" value="${k}" ${k === kind ? 'checked' : ''}> ${ENTRY_KINDS[k].icon} ${esc(ENTRY_KINDS[k].name)}</label>`).join('')}
+      <label class="check" id="enDoneBox" style="margin:0 0 0 auto"><input type="checkbox" id="enDone" ${en.done ? 'checked' : ''}> розкрито / відпрацьовано</label></div>
+    <label class="field"><span>Заголовок</span><input type="text" id="enTitle" value="${esc(en.title)}" placeholder="Напр.: Засідка біля Порожнього Піку"></label>
     <div class="row"><div class="field"><span>Дата в грі</span>${dateInput(C, 'enDay', en.day)}</div>
       <label class="field"><span>Сесія</span><select id="enSes"><option value="">— без сесії —</option>${ses.map(s => `<option value="${s.id}" ${s.id === en.session ? 'selected' : ''}>№${esc(s.n)}${s.title ? ' · ' + esc(s.title) : ''}</option>`).join('')}<option value="__new">+ нова сесія №${nextSessionN()}</option></select></label></div>
     <div class="field"><span>Місця</span><div class="chips" id="enLocs"></div><select id="enLocAdd">${locSelectOptions(C, '+ додати місце…', null, T.sel)}</select></div>
@@ -51,14 +54,17 @@ function editEntry(id, preset){
       {label: 'Зберегти', primary: true, onClick: dlg => {
         const day = readDateInput(C, 'enDay', dlg.el); if (day == null){ toast('Перевір дату'); return false; }
         Object.assign(en, {day, title: val(dlg, '#enTitle').trim(), text: val(dlg, '#enText').trim(), secret: val(dlg, '#enSecret').trim(), hidden: checked(dlg, '#enHidden'),
+          kind: ($('input[name=enKind]:checked', dlg.el) || {}).value || 'event', done: checked(dlg, '#enDone'),
           chars: $$('[data-ch]:checked', dlg.el).map(x => x.value), docs: $$('[data-doc]:checked', dlg.el).map(x => x.value)});
         if (!en.title && !en.text){ toast('Додай заголовок або текст'); return false; }
         let sv = val(dlg, '#enSes'); if (sv === '__new'){ const s = {id: newId('n'), n: nextSessionN(), title: '', real: todayISO()}; C.sessions.push(s); sv = s.id; } en.session = sv || null;
+        if (en.kind === 'event') delete en.kind; if (!en.done || en.kind !== 'hook') delete en.done;
         tidy(en); if (!en.hidden) delete en.hidden;
         if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, en); } else C.entries.push(en);
         if (!old && checked(dlg, '#enTrack') && en.locs[0]) addTrackPointAt(en.locs[0], day, true);
         changed(); }}],
-    onMount(dlg){ const box = $('#enLocs', dlg.el); const draw = () => { box.innerHTML = en.locs.map(l => `<span class="chip static">📍 ${esc(elName(C, l))}<button type="button" class="link rm" data-rm="${esc(l)}" aria-label="Прибрати">×</button></span>`).join('') || '<span class="hint" style="margin:0">не вибрано — додай зі списку або спершу клікни місце на мапі</span>'; };
+    onMount(dlg){ const box = $('#enLocs', dlg.el);
+      const ks = () => { $('#enDoneBox', dlg.el).hidden = (($('input[name=enKind]:checked', dlg.el) || {}).value !== 'hook'); }; $$('input[name=enKind]', dlg.el).forEach(r => r.addEventListener('change', ks)); ks(); const draw = () => { box.innerHTML = en.locs.map(l => `<span class="chip static">📍 ${esc(elName(C, l))}<button type="button" class="link rm" data-rm="${esc(l)}" aria-label="Прибрати">×</button></span>`).join('') || '<span class="hint" style="margin:0">не вибрано — додай зі списку або спершу клікни місце на мапі</span>'; };
       draw(); box.addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b){ en.locs = en.locs.filter(x => x !== b.dataset.rm); draw(); } });
       $('#enLocAdd', dlg.el).addEventListener('change', e => { const v = e.target.value; if (v && !en.locs.includes(v)) en.locs.push(v); e.target.value = ''; draw(); }); } }); }
 
@@ -119,10 +125,12 @@ ACT.addPin = () => { if (!T.C.map) return toast('Спершу завантаж �
 function addPinAt(x, y){ const p = {id: newId('p'), x: Math.round(x), y: Math.round(y), type: 'poi', size: 30, label: 'Нова мітка', hidden: true}; T.C.pins.push(p); setMode('view'); changed(); selectLoc(p.id); editLoc(p.id, true); }
 ACT.editLoc = d => editLoc(d.id);
 function editLoc(id, isNew){
-  const C = T.C, e = elById(C, id); if (!e) return; const L = Object.assign({title: '', text: '', secret: ''}, C.locs[id]); const pin = e.t === 'pin';
+  const C = T.C, e = elById(C, id); if (!e) return; const L = Object.assign({title: '', text: '', more: '', img: '', secret: ''}, C.locs[id]); const pin = e.t === 'pin';
   const body = (pin ? `<div class="row"><label class="field"><span>Назва (підпис на мапі)</span><input type="text" id="lpLabel" value="${esc(e.o.label || '')}"></label><label class="field"><span>Значок</span><select id="lpType">${Object.keys(STAMPS).filter(k => k !== 'compass').map(k => `<option value="${k}" ${k === (e.o.type || 'poi') ? 'selected' : ''}>${esc(STAMPS[k].name)}</option>`).join('')}</select></label><label class="field" style="flex:0 0 90px"><span>Розмір</span><input type="number" id="lpSize" value="${e.o.size || 30}" min="12" max="240"></label></div>`
       : `<label class="field"><span>Назва в трекері${e.o.label ? ` (на мапі — «${esc(e.o.label)}»)` : ''}</span><input type="text" id="lTitle" value="${esc(L.title)}" placeholder="${esc(e.o.label || elKind(e))}"></label>`)
-    + `<label class="field"><span>Опис для гравців</span><textarea id="lText" rows="5" placeholder="Що загін знає про це місце">${esc(L.text)}</textarea></label>
+    + `<label class="field"><span>Короткий опис — у віконці на мапі</span><textarea id="lText" rows="3" placeholder="Одне-два речення: що загін знає про це місце">${esc(L.text)}</textarea></label>
+    <label class="field"><span>Зображення місця для досьє (файл з assets/ або адреса)</span>${assetInput('lImg', L.img, 'assets/порожній-пік.jpg', 'img')}</label><img class="imgprev" id="lPrev" alt="" ${L.img ? `src="${esc(srcUrl(L.img))}"` : 'hidden'}>
+    <label class="field"><span>Детальний опис — у досьє</span><textarea id="lMore" rows="8" placeholder="Історія, мешканці, чутки… **жирний**, *курсив*, # заголовок, > цитата">${esc(L.more)}</textarea></label>
     <label class="field secret"><span>Таємне — лише майстер</span><textarea id="lSecret" rows="4" placeholder="Що тут насправді">${esc(L.secret)}</textarea></label>
     <label class="check"><input type="checkbox" id="lVis" ${elHidden(C, id) ? '' : 'checked'}> Видно гравцям</label>`;
   openDialog({title: pin ? (isNew ? 'Нова мітка' : 'Мітка') : elName(C, id), body,
@@ -130,9 +138,11 @@ function editLoc(id, isNew){
         C.pins = C.pins.filter(p => p.id !== id); delete C.locs[id]; for (const en of C.entries) en.locs = (en.locs || []).filter(x => x !== id); for (const d of C.docs) if (d.loc === id) d.loc = null; for (const t of C.track) if (t.loc === id) t.loc = null; T.sel = null; changed(); }},
       {label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => {
         if (pin){ e.o.label = val(dlg, '#lpLabel').trim(); e.o.type = val(dlg, '#lpType'); e.o.size = Math.max(12, Math.min(240, parseInt(val(dlg, '#lpSize'), 10) || 30)); }
-        const nl = tidy({title: pin ? '' : val(dlg, '#lTitle').trim(), text: val(dlg, '#lText').trim(), secret: val(dlg, '#lSecret').trim()});
+        const nl = tidy({title: pin ? '' : val(dlg, '#lTitle').trim(), text: val(dlg, '#lText').trim(), more: val(dlg, '#lMore').trim(), img: val(dlg, '#lImg').trim().replace(/^\/+/, ''), secret: val(dlg, '#lSecret').trim()});
         if (Object.keys(nl).length) C.locs[id] = nl; else delete C.locs[id];
-        setElHidden(C, id, !checked(dlg, '#lVis')); changed(); }}]}); }
+        setElHidden(C, id, !checked(dlg, '#lVis')); changed(); }}],
+    onMount(dlg){ mountAssets(dlg.el); const i = $('#lImg', dlg.el), p = $('#lPrev', dlg.el);
+      i.addEventListener('change', () => { const s = i.value.trim(); p.hidden = !s; if (s) p.src = srcUrl(s); }); }, wide: true}); }
 
 // ---------- роздатки ----------
 ACT.newDoc = d => editDoc(null, {type: d.type || 'text', loc: d.loc || null});
@@ -147,7 +157,7 @@ function editDoc(id, preset){
   const body = `<label class="field"><span>Назва</span><input type="text" id="dTitle" value="${esc(d.title || '')}" placeholder="Напр.: Лист барона Вальда"></label>
     <div class="toolrow"><label class="check" style="margin:0"><input type="radio" name="dType" value="text" ${d.type !== 'image' ? 'checked' : ''}> Текст</label><label class="check" style="margin:0"><input type="radio" name="dType" value="image" ${d.type === 'image' ? 'checked' : ''}> Зображення</label></div>
     <div id="dImgBox"><button type="button" class="btn solid small" id="dPick">Вибрати зображення…</button><img class="imgprev" id="dPrev" alt="" hidden><p class="hint">Стиснеться до 1800 px по довшій стороні (JPEG) і збережеться в базі. Або вкажи файл з репозиторію нижче.</p></div>
-    <label class="field"><span>Файл у репозиторії (необов'язково)</span><input type="text" id="dSrc" value="${esc(d.src || '')}" placeholder="assets/лист-барона.md або assets/мапа-шахти.jpg"></label>
+    <label class="field"><span>Файл у репозиторії (необов'язково)</span>${assetInput('dSrc', d.src, 'assets/лист-барона.md або assets/мапа-шахти.jpg')}</label>
     <p class="hint">Поклади файл у теку <code>assets/</code> трекера й запуш. Текст — <code>.md</code> чи <code>.txt</code> (та сама розмітка, що й у журналі), зображення — будь-яке. Прихована роздатка гравцям не показується, але сам файл у публічному репозиторії може відкрити будь-хто, хто знає шлях, — давай таємним файлам неочевидні назви.</p>
     <label class="field"><span id="dTextLbl">Текст роздатки</span><textarea id="dText" rows="9">${esc(d.text || '')}</textarea></label>
     <div class="row"><div class="field"><span>Коли знайдено</span>${dateInput(C, 'dDay', d.day ?? T.day)}</div><label class="field"><span>Де знайдено</span><select id="dLoc">${locSelectOptions(C, '— не вказано —', d.loc)}</select></label></div>
@@ -168,7 +178,7 @@ function editDoc(id, preset){
         if (src) delete _srcText[srcUrl(src)];
         tidy(d); if (!d.file) delete d.file; if (!d.src) delete d.src; if (!d.hidden) delete d.hidden;
         if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, d); } else C.docs.push(d); changed(); }}],
-    onMount(dlg){ const prev = $('#dPrev', dlg.el); const sync = () => { const im = ($('input[name=dType]:checked', dlg.el) || {}).value === 'image'; $('#dImgBox', dlg.el).hidden = !im; const hasSrc = !!$('#dSrc', dlg.el).value.trim();
+    onMount(dlg){ mountAssets(dlg.el); const prev = $('#dPrev', dlg.el); const sync = () => { const im = ($('input[name=dType]:checked', dlg.el) || {}).value === 'image'; $('#dImgBox', dlg.el).hidden = !im; const hasSrc = !!$('#dSrc', dlg.el).value.trim();
         $('#dTextLbl', dlg.el).textContent = im ? 'Підпис або транскрипція (необов\'язково)' : hasSrc ? 'Текст (не потрібен: береться з файлу)' : 'Текст роздатки'; };
       $('#dSrc', dlg.el).addEventListener('input', sync);
       $('#dSrc', dlg.el).addEventListener('change', () => { const s = $('#dSrc', dlg.el).value.trim(); if (s && /\.(jpe?g|png|webp|gif|avif|svg)$/i.test(s)){ img = null; prev.src = srcUrl(s); prev.hidden = false; } });
@@ -186,7 +196,7 @@ async function openDocViewer(id){
   if (d.type !== 'image' && d.src){ const t = await docText(d); const b = $('#vBody', el); if (!b) return;
     b.innerHTML = t == null ? `<p class="muted">Не вдалося завантажити файл «${esc(d.src)}».</p>` : `<div style="width:100%;max-width:720px"><div class="letter md">${md(t) || '<p><i>порожньо</i></p>'}</div>${foot}</div>`; }
   if (d.type === 'image'){ const u = await docImage(d); const b = $('#vBody', el); if (!b) return;
-    b.innerHTML = u ? `<div style="display:flex;flex-direction:column;align-items:center;gap:12px;max-width:100%"><img src="${u}" alt="${esc(d.title || '')}" id="vImg" title="Клік — збільшити">${d.text ? `<div class="letter md" style="font-size:17px;padding:18px 24px">${md(d.text)}</div>` : ''}${foot}</div>` : '<p class="muted">Не вдалося завантажити зображення.</p>';
+    b.innerHTML = u ? `<div class="vimgwrap"><img src="${u}" alt="${esc(d.title || '')}" id="vImg" title="Клік — збільшити">${d.text ? `<div class="letter md" style="font-size:17px;padding:18px 24px">${md(d.text)}</div>` : ''}${foot}</div>` : '<p class="muted">Не вдалося завантажити зображення.</p>';
     const im = $('#vImg', b); if (im) im.addEventListener('click', () => b.classList.toggle('zoom')); b.classList.add('img'); } }
 
 // ---------- нотатки ----------

@@ -49,7 +49,7 @@ function mdInline(s){
   return s;
 }
 function md(text){
-  const blocks = String(text || '').replace(/\r/g, '').split(/\n\s*\n/); let out = '';
+  const blocks = String(text || '').replace(/\r/g, '').replace(/^(#{1,3}\s.*)$/gm, '\n$1\n').split(/\n\s*\n/); let out = '';   // заголовок — завжди окремий блок
   for (const b of blocks){ const lines = b.split('\n').filter(l => l.trim() !== ''); if (!lines.length) continue;
     if (lines.length === 1 && /^#{1,3}\s/.test(lines[0])){ out += `<h3>${mdInline(lines[0].replace(/^#+\s*/, ''))}</h3>`; continue; }
     if (lines.every(l => /^>\s?/.test(l))){ out += `<blockquote>${lines.map(l => mdInline(l.replace(/^>\s?/, ''))).join('<br>')}</blockquote>`; continue; }

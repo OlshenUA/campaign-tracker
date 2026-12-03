@@ -249,3 +249,74 @@ div.secret::before{content:"Лише для майстра";display:block;font-s
 .pickset summary{cursor:pointer;color:var(--text);font-size:13px;padding:4px 0}
 .pickgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:0 10px}
 .pickgrid .check{margin:3px 0;font-size:13px}
+
+/* переглядач: зображення не виходить за межі екрана; велике — прокручується, а не обрізається зверху */
+.viewer .vbody.img{align-items:flex-start}
+.vimgwrap{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:100%;margin:auto}
+.viewer .vbody.img .vimgwrap img{max-width:100%;max-height:calc(100dvh - 130px);height:auto;object-fit:contain;cursor:zoom-in}
+.viewer .vbody.img.zoom .vimgwrap{margin:0}
+.viewer .vbody.img.zoom .vimgwrap img{max-width:none;max-height:none;cursor:zoom-out}
+.viewer .vtitle{flex:1;min-width:0}
+.viewer .vtitle h3{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.viewer .vkind{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+
+/* види записів */
+.kbadge{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.03em;border-radius:999px;padding:1px 8px;margin:4px 0 0;background:rgba(211,154,74,.16);color:var(--accent)}
+.kbadge.hook{background:rgba(110,170,220,.15);color:#8fc0e8}
+.kbadge.done{opacity:.7}
+.entry.k-moment{border-left:3px solid var(--accent)}
+.entry.k-hook{border-left:3px solid #6aa6d8}
+.entry.k-hook.done h5{text-decoration:line-through;opacity:.75}
+.pop .kbadge,.dos-card .kbadge{background:rgba(42,27,14,.1);color:var(--ink2)}
+
+/* коротке віконце місця */
+.pop .popsum{font-size:12.5px;margin:10px 0 0}
+.pop .popfoot{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid rgba(42,27,14,.18)}
+.chip.later{opacity:.55}
+
+/* досьє місця */
+.dossier{display:grid;grid-template-columns:minmax(280px,440px) minmax(0,1fr);gap:22px;width:100%;max-width:1180px;align-items:start}
+.dos-card{background:var(--paper);color:var(--ink);border:1px solid #8a6a3a;border-radius:4px;box-shadow:0 14px 40px rgba(0,0,0,.5),inset 0 0 60px rgba(150,100,40,.2);padding:16px 18px 18px;position:sticky;top:0}
+.dos-card .md{font:500 16.5px/1.5 'Cormorant Garamond',serif}
+.dos-card .lead{font:italic 500 17px/1.45 'Cormorant Garamond',serif;margin:0 0 8px;color:var(--ink2)}
+.dos-card h4{font:600 11px Inter,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--ink2);margin:16px 0 6px}
+.dos-card .chip{border-color:rgba(42,27,14,.3);background:rgba(255,255,255,.3)}
+.dos-card .muted{color:var(--ink2)}
+.dos-card div.secret{background:rgba(120,80,190,.12);border-left-color:#6b3fa0}
+.dos-img{display:block;width:calc(100% + 36px);margin:-16px -18px 14px;max-height:340px;object-fit:cover;border-bottom:1px solid #8a6a3a;cursor:zoom-in;background:var(--paper2)}
+.dos-img.zoom{max-height:none;object-fit:contain;cursor:zoom-out}
+.dos-log h4.dh{display:flex;align-items:center;gap:8px;font:400 19px Kurale,serif;margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.dos-log h4.dh:first-child{margin-top:0}
+.dos-log h4.dh .btn{margin-left:auto}
+
+/* загальний журнал */
+.jw-head{flex-wrap:wrap}
+.jw-head input[type=search]{width:170px}
+.seg{display:inline-flex;gap:2px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:2px}
+.jw-nav{display:flex;align-items:center;gap:4px;min-width:0}
+.jw-nav select{max-width:260px}
+.jw{width:100%;max-width:780px}
+.jw-group{margin:0 0 26px}
+.jw-gh{position:sticky;top:-20px;z-index:1;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;background:var(--bg);padding:10px 0 6px;margin-bottom:8px;border-bottom:1px solid var(--line)}
+.jw-gh b{font:400 21px Kurale,serif}
+.jw-gh small{color:var(--muted)}
+.jw-gh .btn{margin-left:auto}
+.jw-found{margin:0 0 8px;font-size:13px}
+.jw-found.is-hidden{opacity:.6}
+.tl-jw{flex:0 0 auto}
+
+@media (max-width:860px){
+  .dossier{grid-template-columns:1fr}
+  .dos-card{position:static}
+  .jw-head input[type=search]{flex:1 1 120px;width:auto}
+  .jw-nav{flex:1 1 100%;order:5}
+  .jw-nav select{flex:1;max-width:none}
+}
+@media (max-width:860px){
+  .viewer .vhead{flex-wrap:wrap;row-gap:6px}
+  .viewer .vhead > *{order:2}
+  .viewer .vhead .vtitle{order:0;flex:1 1 calc(100% - 48px)}
+  .viewer .vhead .x{order:1}
+  .viewer .vtitle h3{white-space:normal}
+}
+.viewer{background:rgba(12,10,8,.97)}

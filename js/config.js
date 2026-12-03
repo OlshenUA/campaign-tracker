@@ -16,4 +16,5 @@ const TRACKER_CONFIG = {
   },
   firebaseSdk: '10.14.1',
   editorUrl: 'https://olshenua.github.io/suzerain-map-editor/',
+  repo: 'OlshenUA/campaign-tracker',   // для підказок файлів з assets/ (GitHub API)
 };

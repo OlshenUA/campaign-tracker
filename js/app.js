@@ -6,7 +6,7 @@
 const T = {
   room: null, role: null, name: '', metaName: '',
   C: null, P: null, pubCache: null, pov: false,
-  dmSaved: {}, pubSaved: {}, pubFiles: new Set(), files: {},
+  dmSaved: {}, pubSaved: {}, pubFiles: new Set(), files: {}, view: null, jw: {mode: 'ses', at: null, q: ''},
   notes: {}, mine: {}, unsub: [],
   day: 0, sel: null, tab: 'journal', party: 'g1',
   jf: {q: '', ch: '', upto: false}, vf: {q: '', named: false, open: {}}, nf: 'all',
@@ -59,7 +59,7 @@ function applyPub(val){
 function saveSession(left){ if (!T.room) return; lsSet('session', JSON.stringify({room: T.room, role: T.role, name: T.name, campName: V().name, left: !!left})); }
 function leaveRoom(){ for (const u of T.unsub) try { u(); } catch (e){} T.unsub = []; T.room = null; T.role = null; T.C = T.P = null; T.pubCache = null; T.sel = null; T.pov = false; MV.mode = 'view'; MV.mapRef = undefined; MV.mapKey = null; }
 async function enterRoom(code, role, name, meta){
-  leaveRoom();
+  leaveRoom(); closeAllViews();
   Object.assign(T, {room: code, role, name: name || (role === 'dm' ? 'Майстер' : 'Гравець'), files: {}, notes: {}, mine: {}, dmSaved: {}, pubSaved: {}, pubFiles: new Set(), metaName: (meta && meta.name) || '', sel: null, pov: false});
   const sub = (path, cb) => new Promise((res, rej) => { let first = true; T.unsub.push(store.on(path, v => { cb(v, first); if (first){ first = false; res(); } }, e => { if (first){ first = false; rej(e); } })); });
   if (role === 'dm'){
@@ -83,8 +83,8 @@ async function enterRoom(code, role, name, meta){
 function refresh(){
   if (!T.room) return; const v = V();
   $('#campName').textContent = v.name || ''; document.title = (v.name ? v.name + ' — ' : '') + 'Трекер кампанії';
-  mvSetMap(v.map); renderEmpty(); renderTabs(); renderTab(); renderPop(); renderTimeline(); mvDraw(); }
-function refreshNotes(){ if (!T.room || $('#app').hidden) return; if (T.tab === 'notes') renderTab(); renderPop(); mvDraw(); }
+  mvSetMap(v.map); renderEmpty(); renderTabs(); renderTab(); renderPop(); renderTimeline(); mvDraw(); renderView(); }
+function refreshNotes(){ if (!T.room || $('#app').hidden) return; if (T.tab === 'notes') renderTab(); renderPop(); mvDraw(); renderView(); }
 function renderEmpty(){ const el = $('#emptyMap'), v = V(); if (v.map){ el.hidden = true; return; } el.hidden = false;
   el.innerHTML = isDM() && !T.pov ? `<h2>Мапи ще немає</h2><p>Завантаж мапу з редактора «Сюзерен»: прямо з його бібліотеки в цьому браузері або збережений файл .json.</p><button class="btn primary" data-act="importMap">Завантажити мапу</button>`
     : `<h2>${esc(v.name)}</h2><p>Майстер ще не додав мапу. Журнал, роздатки й нотатки — у панелі.</p>`; }
@@ -105,6 +105,7 @@ function renderTimeline(){
     <button class="btn" data-act="tlStep" data-k="1" title="Наступний день (→)">▶</button><button class="btn" data-act="tlStep" data-k="ev" title="Наступна подія (Shift+→)">⏭</button>
     <div class="tl-track"><div class="tl-ticks">${ev.map(d => `<i style="left:${pct(d)}%"></i>`).join('')}<i class="now" style="left:${pct(now)}%" title="Сьогодні в грі"></i></div><input type="range" id="tlRange" min="${lo}" max="${hi}" step="1" value="${T.day}" aria-label="Дата в грі"></div>
     ${T.day !== now ? `<button class="btn solid small" data-act="tlNow" title="Повернутися до «сьогодні» в грі">Сьогодні</button>${isDM() && !T.pov ? `<button class="btn solid small" data-act="setNow" data-from="tl" title="Зробити цю дату «сьогоднішньою» для всіх">Зробити сьогодні</button>` : ''}` : ''}
+    <button class="btn solid small tl-jw" data-act="journalWin" title="Журнал кампанії: усе в хронологічному порядку">📖 Журнал</button>
     <span class="tl-where" id="tlW" title="${esc(tlWhere())}">${esc(tlWhere())}</span>`;
   const r = $('#tlRange'); let t = null;
   r.addEventListener('input', () => { T.day = +r.value; tlText(); const w = tlWhere(); $('#tlW').textContent = w; mvDraw(); clearTimeout(t); t = setTimeout(() => { renderPop(); if (T.tab !== 'vis' && T.tab !== 'camp') renderTab(); }, 120); });

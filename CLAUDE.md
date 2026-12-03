@@ -11,7 +11,7 @@
 ## Архітектура
 
 - Без фреймворків і бандлера. `index.html` підключає **класичні скрипти** у суворому порядку:
-  `config.js → editor-shim.js → editor/core.js → editor/render.js → editor/nature.js → editor/labels.js → editor/generators.js → util.js → calendar.js → model.js → store.js → mapview.js → panels.js → dialogs.js → app.js`.
+  `config.js → editor-shim.js → editor/core.js → editor/render.js → editor/nature.js → editor/labels.js → editor/generators.js → util.js → calendar.js → model.js → store.js → mapview.js → panels.js → dialogs.js → dossier.js → app.js`.
   Усі верхньорівневі `const`/`let`/`function` спільні. Код, що виконується при завантаженні, — лише `boot()` у кінці `app.js`.
 - **`js/editor/`** — копії рендерера з редактора (`tools/sync-editor.ps1`, версія в `VERSION.txt`). Тут їх **не правити**, лише оновлювати синхронізацією. `editor-shim.js` дає те, що рендерер бере з `ui.js`/`default-map.js` редактора (`DEFAULT_MAP`, `ROUTE_KINDS`, `isLineKind`, `visibleKinds`).
   Рендерер займає глобальні імена: `data`, `W`, `H`, **`uid`** (лічильник!), `layer`, `inside`, `drawRoutes`, `drawStamp`, `STAMPS`, `KIND_NAME`, `terrain`… — не перевизначати. Функції мапи трекера мають префікс `mv`.
@@ -22,6 +22,9 @@
 - **Приватність** (`model.js`): поле `secret` будь-де — лише майстру; об'єкт у масиві з `hidden: true` гравцям не публікується; елементи мапи ховаються через `C.vis[id] = {hidden: true}`; розділи з `DM_ONLY` не публікуються. Зображення роздаток: `dmfiles/<id>` завжди, `pubfiles/<id>` — лише поки роздатка видима (`flush` додає/видаляє).
 - **Сховище** (`store.js`): `LocalStore` (IndexedDB + BroadcastChannel між вкладками, емулює правила) і `FirebaseStore` (compat SDK з gstatic, анонімний вхід) з однаковим API `get/set/update/remove/on`. Схема бази й правила — коментар у `store.js` і `database.rules.json`. Пароль майстра: `roomKeys/<код>` = SHA-256; пристрій стає майстром, записавши той самий хеш у `rooms/<код>/dms/<uid>` (правило порівнює з `roomKeys`, який ніхто не читає).
 - **Календар** (`calendar.js`): дата всюди — ціле число дня (`day`, 0 = 1-й день 1-го місяця року `firstYear`). Типовий — `SUZERAIN_CALENDAR` з лору (`../Сюзеренат (UA)/Сюзеренат/Історія/Календар.md`, `Хронологія.md`): 12×30 днів, Середмісяць і Кінцемісяць поза тижнем (`special`), роки «66 ЕР (1913 ДЧ)» (`era`, `alt`), свята (`holidays`), Лунаріс (повня на Середмісяць) і Сивар (повня в ніч на Новий рік, 30 Золотня, і 30 Блідня) (`moons`: період і день повні). `dayNote()` — день тижня/свято/повня для таймлайну, `fmtDayLong()` — повна підказка. Кампанії зі старим звичайним календарем і без дат переходять на Сюзеренат (`upgradeCalendar`, лише в майстра). Форма дати — `dateInput()` / `readDateInput()`.
+- **Місце на мапі** — два рівні: коротке віконце `#pop` (`locCard`: короткий опис, «Коли тут бували» — дні й сесії з `locDays`, зведення, кнопки «Досьє»/«Нотатка»/«Журнал») і **досьє** (`dossier.js`, `dossierHtml`): зображення місця, детальний опис, пам'ятні моменти, зачіпки, журнал подій, роздатки, нотатки гравців.
+- **Повноекранні вікна** (`dossier.js`) живуть у `#viewer`: `T.view = {t: 'dossier'|'journal'|'doc', id, back}`; `refresh()`/`refreshNotes()` перемальовують відкрите вікно (`renderView`), роздатка, відкрита з досьє чи журналу, після закриття повертає назад. **Журнал кампанії** (`journalWinHtml`, стан `T.jw`) — усі записи, нотатки й знайдені роздатки хронологічно, групи за сесіями або днями, перехід між групами; кнопка «📖 Журнал» на таймлайні.
+- Підказки файлів у полях «файл» — `assetInput()` + `mountAssets()`: список `assets/` через GitHub API (`TRACKER_CONFIG.repo`).
 - **Дії з розмітки**: `data-act="назва"` → `ACT[назва](dataset, el, e)` (`panels.js`). Діалоги — `openDialog({title, body, buttons, onMount})` (`util.js`).
 - Текст записів — проста розмітка `md()`: абзаци, `#`, `>`, `-`, `**жирний**`, `*курсив*`, посилання.
 - **Роздатки з репозиторію**: майстер кладе великі тексти (`.md`/`.txt`) і зображення в `assets/` і пушить; у роздатці поле `src` (`srcUrl`, `docImage`, `docText` у `dialogs.js`). Репо публічне: прихована роздатка не публікується, але файл доступний за прямим шляхом. Гравці пишуть лише текстові нотатки.
@@ -30,12 +33,12 @@
 ### Модель даних кампанії (`C`)
 
 ```js
-{ v: 1, name, map /* JSON редактора як є */, vis: {id: {hidden}}, locs: {id: {title, text, secret}},
+{ v: 1, name, map /* JSON редактора як є */, vis: {id: {hidden}}, locs: {id: {title, text /* коротко, у віконці */, more /* досьє */, img /* assets/… */, secret}},
   pick: {key: bool}, pins: [{id:'p…', x, y, type /* ключ STAMPS */, size, label, hidden}],
   calendar: {months: [{name, gen, days}], weekdays: [], weekStart, era}, now /* «сьогодні» в грі */,
   chars: [{id:'c…', name, player, color, text, secret, hidden}], parties: [{id:'g…', name, color}],
   track: [{id:'t…', party, day, seq, x, y, loc, note}], sessions: [{id:'n…', n, title, real /* YYYY-MM-DD */, text, secret}],
-  entries: [{id:'e…', day, session, title, text, locs: [], chars: [], docs: [], hidden, secret}],
+  entries: [{id:'e…', kind /* немає = подія | 'moment' | 'hook' */, done /* зачіпку розкрито */, day, session, title, text, locs: [], chars: [], docs: [], hidden, secret}],
   docs: [{id:'h…', title, type: 'text'|'image', text, file /* id у dmfiles */, src /* файл з репо: assets/… */, day, loc, hidden, secret}] }
 ```
 Нотатки — не в `C`: `rooms/<код>/notes/<id>` і `mine/<uid>/<id>`, `{uid, author, text, loc, day, created, updated}`.
