@@ -479,3 +479,12 @@ textarea.quick{width:100%;min-height:150px;background:rgba(255,255,255,.35);bord
   .chars .charbtn{width:auto;padding:3px;border-radius:3px}
   .face.sq{width:48px;height:48px;font-size:20px}
 }
+
+/* знання в секціях */
+.lore-item{margin:0 0 22px;padding-bottom:14px;border-bottom:1px dashed rgba(42,27,14,.22)}
+.lore-item:last-child{border-bottom:0}
+.lore-item.is-hidden{border-left:2px dashed #a58bc8;padding-left:12px}
+h3.lore-t{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;font:400 22px/1.2 Kurale,serif;margin:6px 0 8px;scroll-margin-top:10px}
+h3.lore-t small{font:13px 'Old Standard TT',serif;color:var(--ink2)}
+h3.lore-t .btn{margin-left:auto}
+.lore-item.is-hidden h3.lore-t{color:var(--secret)}

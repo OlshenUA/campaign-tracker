@@ -219,19 +219,29 @@ function loreFor(v){ const all = v.lore || []; if (isDM()) return all; return al
 const _loreLoading = {};
 function srcTextNow(src){ const u = srcUrl(src); if (u in _srcText) return _srcText[u];
   if (!_loreLoading[u]){ _loreLoading[u] = 1; docText({src}).then(t => { if (t == null) _srcText[u] = `*Не вдалося завантажити ${src}.*`; delete _loreLoading[u]; renderView(); }); } return null; }
+// Знання групуються за секціями (l.section): секція — глава, знання в ній — підпункти змісту. Без секцій — кожне знання окремою главою.
+const loreSections = v => [...new Set((v.lore || []).map(l => (l.section || '').trim()).filter(Boolean))];
+function loreParts(v, l){ const dmv = dmView(), t = l.src ? srcTextNow(l.src) : l.text, to = (l.to || []).map(id => (charOf(v, id) || {}).name).filter(Boolean);
+  return {sub: [to.length ? 'для: ' + to.join(', ') : '', l.hidden && dmv ? 'приховано від гравців' : ''].filter(Boolean).join(' · '),
+    tools: dmv ? ` <button class="btn solid small" data-act="editLore" data-id="${esc(l.id)}">✎</button>` : '',
+    body: `${l.img ? `<img class="dos-img" src="${esc(srcUrl(l.img))}" alt="" data-act="zoomImg" title="Клік — збільшити">` : ''}${t == null ? '<p class="muted">Завантаження…</p>' : `<div class="md notoc">${md(t)}</div>`}${l.src && l.text ? `<div class="md notoc">${md(l.text)}</div>` : ''}${dmv && l.secret ? `<div class="secret md notoc">${md(l.secret)}</div>` : ''}`}; }
 function loreBody(v){ const dmv = dmView(), ls = loreFor(v);
-  return ls.map(l => { const t = l.src ? srcTextNow(l.src) : l.text, to = (l.to || []).map(id => (charOf(v, id) || {}).name).filter(Boolean);
-    return chapter('k' + l.id, l.title || 'Без назви', `${l.img ? `<img class="dos-img" src="${esc(srcUrl(l.img))}" alt="" data-act="zoomImg" title="Клік — збільшити">` : ''}${t == null ? '<p class="muted">Завантаження…</p>' : `<div class="md">${md(t)}</div>`}${l.src && l.text ? `<div class="md">${md(l.text)}</div>` : ''}${dmv && l.secret ? `<div class="secret md">${md(l.secret)}</div>` : ''}`,
-      {cls: l.hidden && dmv ? 'is-hidden' : '', sub: [to.length ? 'для: ' + to.join(', ') : '', l.hidden && dmv ? 'приховано від гравців' : ''].filter(Boolean).join(' · '), tools: dmv ? ` <button class="btn solid small" data-act="editLore" data-id="${esc(l.id)}">✎</button>` : ''}); }).join('')
-    || `<p class="muted" style="text-align:center">${dmv ? 'Тут — довідки про світ, які ти відкриваєш гравцям: усім або окремим персонажам. «+ Знання» вгорі.' : 'Поки що нічого не відомо.'}</p>`; }
+  if (!ls.length) return `<p class="muted" style="text-align:center">${dmv ? 'Тут — довідки про світ, які ти відкриваєш гравцям: усім або окремим персонажам, розкладені по секціях (боги, магія…). «+ Знання» вгорі.' : 'Поки що нічого не відомо.'}</p>`;
+  const secs = loreSections(v).filter(s => ls.some(l => (l.section || '').trim() === s)), loose = ls.filter(l => !(l.section || '').trim());
+  if (!secs.length) return ls.map(l => { const p = loreParts(v, l); return chapter('k' + l.id, l.title || 'Без назви', p.body, {cls: l.hidden && dmv ? 'is-hidden' : '', sub: p.sub, tools: p.tools}); }).join('');
+  const item = l => { const p = loreParts(v, l);
+    return `<article class="lore-item ${l.hidden && dmv ? 'is-hidden' : ''}" id="ch-k${esc(l.id)}"><h3 class="toc-sub lore-t" data-title="${esc(l.title || 'Без назви')}">${esc(l.title || 'Без назви')}${p.sub ? `<small>${esc(p.sub)}</small>` : ''}${p.tools}</h3>${p.body}</article>`; };
+  const sec = (key, title, arr) => chapter('ks' + key, title, arr.map(item).join(''), {sub: plural(arr.length, 'запис', 'записи', 'записів'), tools: dmv ? ` <button class="btn solid small" data-act="newLore" data-section="${esc(key ? title : '')}">+ сюди</button>` : ''});
+  return (loose.length ? sec('', 'Загальне', loose) : '') + secs.map((s, i) => sec(String(i + 1), s, ls.filter(l => (l.section || '').trim() === s))).join(''); }
 ACT.loreOpen = d => { T.jw.tab = 'lore'; T.jwJumpTo = 'ch-k' + d.id; openView({t: 'journal'}); };
-ACT.newLore = () => editLore(null);
+ACT.newLore = d => editLore(null, d && d.section);
 ACT.editLore = d => editLore(d.id);
-function editLore(id){
+function editLore(id, section){
   const C = T.C, old = id && C.lore.find(x => x.id === id); if (id && !old) return;
-  const l = old ? clone(old) : {id: newId('k'), title: '', text: '', src: '', img: '', to: [], hidden: true};
+  const l = old ? clone(old) : {id: newId('k'), title: '', section: section || '', text: '', src: '', img: '', to: [], hidden: true};
   openDialog({title: old ? l.title || 'Знання' : 'Нові знання', wide: true,
-    body: `<label class="field"><span>Назва</span><input type="text" id="kT" value="${esc(l.title || '')}" placeholder="Напр.: Орден Сивого Ока"></label>
+    body: `<div class="row"><label class="field"><span>Назва</span><input type="text" id="kT" value="${esc(l.title || '')}" placeholder="Напр.: Орден Сивого Ока"></label>
+      <label class="field"><span>Секція — виберіть або впишіть нову (порожньо — «Загальне»)</span><input type="text" id="kSec" list="kSecL" value="${esc(l.section || '')}" placeholder="Напр.: Боги, Магія, Фракції"><datalist id="kSecL">${loreSections(C).map(s => `<option value="${esc(s)}">`).join('')}</datalist></label></div>
       <label class="field"><span>Зображення згори (необов'язково) — файл з assets/</span>${assetInput('kImg', l.img, 'assets/орден.jpg', 'img')}</label><img class="imgprev" id="kPrev" alt="" ${l.img ? `src="${esc(srcUrl(l.img))}"` : 'hidden'}>
       <label class="field"><span>Текст: # заголовок, **жирний**, *курсив*, > цитата, - список; зображення в тексті — ![підпис](assets/файл.jpg)</span><textarea id="kX" rows="14">${esc(l.text || '')}</textarea></label>
       <label class="field"><span>Або текст з файлу .md у assets/ (тоді поле вище — доповнення під ним)</span>${assetInput('kSrc', l.src, 'assets/орден-сивого-ока.md', 'txt')}</label>
@@ -241,10 +251,10 @@ function editLore(id){
       <p class="hint">Знання для окремих персонажів інші гравці не бачать у журналі, але це не захист: персонажа вибирають без пароля, а дані кімнати публічні. Справжні таємниці тримай у «Таємному».</p>`,
     buttons: [old && {label: 'Видалити', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити «' + (l.title || 'знання') + '»?', 'Видалити', true))) return false; C.lore = C.lore.filter(x => x.id !== id); changed(); }},
       {label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => {
-        Object.assign(l, {title: val(dlg, '#kT').trim(), text: val(dlg, '#kX').trim(), src: cleanSrc(val(dlg, '#kSrc')), img: cleanSrc(val(dlg, '#kImg')), secret: val(dlg, '#kS').trim(),
+        Object.assign(l, {title: val(dlg, '#kT').trim(), section: val(dlg, '#kSec').trim(), text: val(dlg, '#kX').trim(), src: cleanSrc(val(dlg, '#kSrc')), img: cleanSrc(val(dlg, '#kImg')), secret: val(dlg, '#kS').trim(),
           to: $$('[data-to]:checked', dlg.el).map(x => x.value), hidden: !checked(dlg, '#kV')});
         if (!l.title){ toast('Дай назву'); return false; } if (!l.text && !l.src){ toast('Додай текст або файл'); return false; }
         if (l.src) delete _srcText[srcUrl(l.src)];
-        tidy(l); for (const f of ['src', 'img']) if (!l[f]) delete l[f]; if (!l.to.length) delete l.to; if (!l.hidden) delete l.hidden;
+        tidy(l); for (const f of ['src', 'img', 'section']) if (!l[f]) delete l[f]; if (!l.to.length) delete l.to; if (!l.hidden) delete l.hidden;
         if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, l); } else C.lore.push(l); changed(); }}],
     onMount(dlg){ bindPreview(dlg, '#kImg', '#kPrev'); } }); }

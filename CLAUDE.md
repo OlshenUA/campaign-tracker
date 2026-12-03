@@ -45,7 +45,7 @@
   track: [{id:'t…', party, day, seq, x, y, loc, note}], sessions: [{id:'n…', n, title, real /* YYYY-MM-DD */, text, secret}],
   entries: [{id:'e…', kind /* немає = подія | 'moment' | 'hook' */, done /* зачіпку розкрито */, day, session, title, text, locs: [], chars: [], docs: [], hidden, secret}],
   docs: [{id:'h…', title, type: 'text'|'image', text, file /* id у dmfiles */, src /* файл з репо: assets/… */, day, session, loc, chars /* кому дісталась */, hidden, secret}],
-  lore: [{id:'k…', title, text, src /* assets/….md */, img, to: [charId…] /* порожньо — усім */, hidden, secret}],
+  lore: [{id:'k…', title, section /* секція: Боги, Магія… */, text, src /* assets/….md */, img, to: [charId…] /* порожньо — усім */, hidden, secret}],
   news: [{id:'w…', title /* назва газети */, day, src /* зображення */, text, hidden}],
   status: [{id:'z…', kind: 'relation'|'problem'|'region'|'perk', title, rtype /* 'person' — персонаж світу */, faction /* id фракції */, text, img, level, who: [charId…], loc, hidden, secret}] }
 ```

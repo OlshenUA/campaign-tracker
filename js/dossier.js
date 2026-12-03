@@ -72,7 +72,7 @@ function chapter(id, title, inner, o){ o = o || {};
 function mountToc(el){
   const toc = $('.toc', el), b = $('.vbody', el); if (!toc || !b) return; let n = 0, h = '<b>Зміст</b>';
   for (const s of $$('.page .chapter', el)){ h += `<a data-to="${s.id}">${esc(s.dataset.title)}</a>`;
-    for (const h3 of $$('.md h3', s)){ h3.id = h3.id || s.id + '-' + (++n); h += `<a class="sub" data-to="${h3.id}">${esc(h3.textContent)}</a>`; } }
+    for (const h3 of $$('h3.toc-sub, .md:not(.notoc) h3', s)){ h3.id = h3.id || s.id + '-' + (++n); h += `<a class="sub" data-to="${h3.id}">${esc(h3.dataset.title || h3.textContent)}</a>`; } }
   toc.innerHTML = h;
   let pin = null; for (const ev of ['wheel', 'touchstart', 'keydown']) b.addEventListener(ev, () => { pin = null; }, {passive: true});   // кліком вибрана глава світиться, навіть якщо до неї не докрутити
   toc.addEventListener('click', e => { const a = e.target.closest('[data-to]'); if (!a) return; const t = document.getElementById(a.dataset.to); if (!t) return; pin = a.dataset.to; mark();
