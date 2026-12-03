@@ -1,0 +1,270 @@
+"use strict";
+// Діалоги й дії: записи журналу, сесії, персонажі, загони й маршрут, мітки й описи місць, роздатки, нотатки,
+// календар, імпорт мапи з редактора, резервна копія. Усе, що змінює кампанію, закінчується changed().
+
+const NATURE_KINDS = new Set(['land', 'lake', 'river', 'forest', 'mountain', 'terrain', 'marsh']);
+const isNatureEl = e => (e.t === 'shape' && NATURE_KINDS.has(e.o.kind)) || (e.t === 'stamp' && e.o.type === 'compass');
+function todayISO(){ const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function nextSessionN(){ return Math.max(0, ...T.C.sessions.map(s => +s.n || 0)) + 1; }
+function lastSessionId(){ const s = T.C.sessions.slice().sort((a, b) => (+b.n || 0) - (+a.n || 0))[0]; return s ? s.id : null; }
+function locSelectOptions(v, first, selId, extraId){
+  const hid = id => isDM() && elHidden(T.C, id);
+  return `<option value="">${esc(first)}</option>` + locOptions(v, extraId || selId).map(o => `<option value="${esc(o.id)}" ${o.id === selId ? 'selected' : ''}>${esc(o.name)}${o.name !== o.kind ? ' · ' + esc(o.kind) : ''}${hid(o.id) ? ' (приховано)' : ''}</option>`).join(''); }
+const val = (dlg, sel) => $(sel, dlg.el).value;
+const checked = (dlg, sel) => !!($(sel, dlg.el) || {}).checked;
+function tidy(o){ for (const k of ['secret', 'text', 'title', 'note']) if (o[k] === '') delete o[k]; return o; }
+
+// ---------- файли (зображення роздаток) ----------
+async function getFile(fid){ if (!fid) return null; if (T.files[fid]) return T.files[fid];
+  try { const u = await store.get(roomPath(T.room, (isDM() ? 'dmfiles/' : 'pubfiles/') + fid)); if (u) T.files[fid] = u; return u; } catch (e){ console.warn(e); return null; } }
+async function putFile(url){ const fid = newId('f'); await store.set(roomPath(T.room, 'dmfiles/' + fid), url); T.files[fid] = url; return fid; }
+function dropFile(fid){ if (!fid) return; delete T.files[fid]; store.remove(roomPath(T.room, 'dmfiles/' + fid)).catch(e => console.warn(e)); }
+
+// ---------- записи журналу ----------
+ACT.newEntry = d => editEntry(null, d.loc ? {locs: [d.loc]} : null);
+ACT.editEntry = d => editEntry(d.id);
+function editEntry(id, preset){
+  const C = T.C, old = id && C.entries.find(e => e.id === id); if (id && !old) return;
+  const en = old ? clone(old) : Object.assign({id: newId('e'), day: T.day, session: lastSessionId(), title: '', text: '', locs: [], chars: [], docs: [], hidden: false, secret: ''}, preset || {});
+  const party = partyOf(C, T.party) || C.parties[0], ses = C.sessions.slice().sort((a, b) => (+b.n || 0) - (+a.n || 0));
+  const body = `<label class="field"><span>Заголовок</span><input type="text" id="enTitle" value="${esc(en.title)}" placeholder="Напр.: Засідка біля Порожнього Піку"></label>
+    <div class="row"><div class="field"><span>Дата в грі</span>${dateInput(C, 'enDay', en.day)}</div>
+      <label class="field"><span>Сесія</span><select id="enSes"><option value="">— без сесії —</option>${ses.map(s => `<option value="${s.id}" ${s.id === en.session ? 'selected' : ''}>№${esc(s.n)}${s.title ? ' · ' + esc(s.title) : ''}</option>`).join('')}<option value="__new">+ нова сесія №${nextSessionN()}</option></select></label></div>
+    <div class="field"><span>Місця</span><div class="chips" id="enLocs"></div><select id="enLocAdd">${locSelectOptions(C, '+ додати місце…', null, T.sel)}</select></div>
+    ${C.chars.length ? `<div class="field"><span>Хто був</span><div class="checks">${C.chars.map(c => `<label class="check"><input type="checkbox" value="${c.id}" ${en.chars.includes(c.id) ? 'checked' : ''} data-ch><span class="swatch" style="background:${esc(c.color)}"></span>${esc(c.name)}</label>`).join('')}</div></div>` : ''}
+    <label class="field"><span>Що сталося</span><textarea id="enText" rows="8" placeholder="**жирний**, *курсив*, порожній рядок — новий абзац, > цитата">${esc(en.text)}</textarea></label>
+    ${C.docs.length ? `<div class="field"><span>Роздатки до запису</span><div class="checks">${C.docs.map(d => `<label class="check"><input type="checkbox" value="${d.id}" ${en.docs.includes(d.id) ? 'checked' : ''} data-doc>${esc(d.title || 'Без назви')}</label>`).join('')}</div></div>` : ''}
+    <label class="field secret"><span>Таємне — бачить лише майстер</span><textarea id="enSecret" rows="3">${esc(en.secret || '')}</textarea></label>
+    <label class="check"><input type="checkbox" id="enHidden" ${en.hidden ? 'checked' : ''}> Приховати весь запис від гравців</label>
+    ${old ? '' : `<label class="check"><input type="checkbox" id="enTrack" ${preset && preset.locs ? 'checked' : ''}> Позначити на маршруті: «${esc(party.name)}» у першому місці запису цього дня</label>`}`;
+  openDialog({title: old ? 'Запис журналу' : 'Новий запис', body, wide: true,
+    buttons: [old && {label: 'Видалити', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити цей запис журналу?', 'Видалити', true))) return false; C.entries = C.entries.filter(e => e.id !== id); changed(); }},
+      {label: 'Скасувати'},
+      {label: 'Зберегти', primary: true, onClick: dlg => {
+        const day = readDateInput(C, 'enDay', dlg.el); if (day == null){ toast('Перевір дату'); return false; }
+        Object.assign(en, {day, title: val(dlg, '#enTitle').trim(), text: val(dlg, '#enText').trim(), secret: val(dlg, '#enSecret').trim(), hidden: checked(dlg, '#enHidden'),
+          chars: $$('[data-ch]:checked', dlg.el).map(x => x.value), docs: $$('[data-doc]:checked', dlg.el).map(x => x.value)});
+        if (!en.title && !en.text){ toast('Додай заголовок або текст'); return false; }
+        let sv = val(dlg, '#enSes'); if (sv === '__new'){ const s = {id: newId('n'), n: nextSessionN(), title: '', real: todayISO()}; C.sessions.push(s); sv = s.id; } en.session = sv || null;
+        tidy(en); if (!en.hidden) delete en.hidden;
+        if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, en); } else C.entries.push(en);
+        if (!old && checked(dlg, '#enTrack') && en.locs[0]) addTrackPointAt(en.locs[0], day, true);
+        changed(); }}],
+    onMount(dlg){ const box = $('#enLocs', dlg.el); const draw = () => { box.innerHTML = en.locs.map(l => `<span class="chip static">📍 ${esc(elName(C, l))}<button type="button" class="link rm" data-rm="${esc(l)}" aria-label="Прибрати">×</button></span>`).join('') || '<span class="hint" style="margin:0">не вибрано — додай зі списку або спершу клікни місце на мапі</span>'; };
+      draw(); box.addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b){ en.locs = en.locs.filter(x => x !== b.dataset.rm); draw(); } });
+      $('#enLocAdd', dlg.el).addEventListener('change', e => { const v = e.target.value; if (v && !en.locs.includes(v)) en.locs.push(v); e.target.value = ''; draw(); }); } }); }
+
+// ---------- сесії ----------
+ACT.newSession = () => editSession(null);
+ACT.editSession = d => editSession(d.id);
+function editSession(id){
+  const C = T.C, old = id && C.sessions.find(s => s.id === id); const s = old ? clone(old) : {id: newId('n'), n: nextSessionN(), title: '', real: todayISO(), text: '', secret: ''};
+  openDialog({title: old ? 'Сесія №' + s.n : 'Нова сесія', body: `<div class="row"><label class="field" style="flex:0 0 90px"><span>Номер</span><input type="number" id="sN" value="${esc(s.n)}" min="0"></label><label class="field"><span>Назва (необов'язково)</span><input type="text" id="sTitle" value="${esc(s.title || '')}"></label><label class="field" style="flex:0 0 160px"><span>Коли грали</span><input type="date" id="sReal" value="${esc(s.real || '')}"></label></div>
+    <label class="field"><span>Короткий підсумок для гравців</span><textarea id="sText" rows="4">${esc(s.text || '')}</textarea></label>
+    <label class="field secret"><span>Таємне — лише майстер (план, нотатки до наступної сесії)</span><textarea id="sSecret" rows="3">${esc(s.secret || '')}</textarea></label>`,
+    buttons: [old && {label: 'Видалити', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити сесію? Записи журналу лишаться, просто без сесії.', 'Видалити', true))) return false; C.sessions = C.sessions.filter(x => x.id !== id); for (const e of C.entries) if (e.session === id) e.session = null; changed(); }},
+      {label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => { Object.assign(s, {n: Math.max(0, parseInt(val(dlg, '#sN'), 10) || 0), title: val(dlg, '#sTitle').trim(), real: val(dlg, '#sReal'), text: val(dlg, '#sText').trim(), secret: val(dlg, '#sSecret').trim()}); tidy(s);
+        if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, s); } else C.sessions.push(s); changed(); }}]}); }
+
+// ---------- персонажі й загони ----------
+ACT.editChar = d => {
+  const C = T.C, old = d.id && C.chars.find(c => c.id === d.id); const c = old ? clone(old) : {id: newId('c'), name: '', player: '', color: PARTY_COLORS[C.chars.length % PARTY_COLORS.length], text: '', hidden: false};
+  openDialog({title: old ? c.name : 'Новий персонаж', body: `<div class="row"><label class="field"><span>Ім'я персонажа</span><input type="text" id="cN" value="${esc(c.name)}"></label><label class="field"><span>Гравець</span><input type="text" id="cP" value="${esc(c.player || '')}"></label><label class="field" style="flex:0 0 60px"><span>Колір</span><input type="color" id="cC" value="${esc(c.color || '#8a1c1c')}"></label></div>
+    <label class="field"><span>Коротко (раса, клас, примітки)</span><textarea id="cT" rows="3">${esc(c.text || '')}</textarea></label>
+    <label class="field secret"><span>Таємне — лише майстер</span><textarea id="cS" rows="2">${esc(c.secret || '')}</textarea></label>
+    <label class="check"><input type="checkbox" id="cH" ${c.hidden ? 'checked' : ''}> Приховати від гравців</label>`,
+    buttons: [old && {label: 'Видалити', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити персонажа «' + c.name + '»? З записів журналу його теж буде прибрано.', 'Видалити', true))) return false;
+        C.chars = C.chars.filter(x => x.id !== c.id); for (const e of C.entries) e.chars = (e.chars || []).filter(x => x !== c.id); changed(); }},
+      {label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => { const name = val(dlg, '#cN').trim(); if (!name){ toast('Вкажи ім\'я'); return false; }
+        Object.assign(c, {name, player: val(dlg, '#cP').trim(), color: val(dlg, '#cC'), text: val(dlg, '#cT').trim(), secret: val(dlg, '#cS').trim(), hidden: checked(dlg, '#cH')}); tidy(c); if (!c.hidden) delete c.hidden; if (!c.player) delete c.player;
+        if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, c); } else C.chars.push(c); changed(); }}]}); };
+ACT.editParty = d => {
+  const C = T.C, old = d.id && C.parties.find(p => p.id === d.id); const p = old ? clone(old) : {id: newId('g'), name: 'Загін ' + (C.parties.length + 1), color: PARTY_COLORS[C.parties.length % PARTY_COLORS.length]};
+  openDialog({title: old ? p.name : 'Новий загін', body: `<p class="hint">Окремий загін — коли партія розділилась або є інша група, чий шлях варто бачити.</p><div class="row"><label class="field"><span>Назва</span><input type="text" id="gN" value="${esc(p.name)}"></label><label class="field" style="flex:0 0 60px"><span>Колір</span><input type="color" id="gC" value="${esc(p.color)}"></label></div>`,
+    buttons: [old && C.parties.length > 1 && {label: 'Видалити', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити загін «' + p.name + '» разом з його маршрутом?', 'Видалити', true))) return false;
+        C.parties = C.parties.filter(x => x.id !== p.id); C.track = C.track.filter(t => t.party !== p.id); if (T.party === p.id) T.party = C.parties[0].id; changed(); }},
+      {label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => { p.name = val(dlg, '#gN').trim() || p.name; p.color = val(dlg, '#gC'); if (old) Object.assign(old, p); else { C.parties.push(p); T.party = p.id; } changed(); }}]}); };
+
+// ---------- маршрут ----------
+ACT.routeMode = d => { if (!T.C.map) return toast('Спершу завантаж мапу'); if (MV.mode === 'route' && T.party === d.id){ setMode('view'); renderTab(); return; } T.party = d.id; selectLoc(null); setMode('route'); renderTab(); };
+ACT.setMode = d => { setMode(d.m || 'view'); renderTab(); };
+function curParty(){ const C = T.C; if (!partyOf(C, T.party)) T.party = C.parties[0].id; return partyOf(C, T.party); }
+function addTrackPoint(c, loc){ const p = curParty(); T.C.track.push({id: newId('t'), party: p.id, day: T.day, seq: Date.now(), x: Math.round(c[0]), y: Math.round(c[1]), loc: loc || null}); changed(); }
+function addTrackPointAt(locId, day, quiet){ const c = elCenter(T.C, locId); if (!c) return; const p = curParty();
+  const same = T.C.track.find(t => t.party === p.id && t.day === day && t.loc === locId); if (same){ if (!quiet) toast('Ця точка вже є на маршруті'); return; }
+  T.C.track.push({id: newId('t'), party: p.id, day, seq: Date.now(), x: Math.round(c[0]), y: Math.round(c[1]), loc: locId}); if (!quiet){ changed(); toast(`«${p.name}» тут: ${fmtDay(T.C, day)}`); } }
+ACT.partyHere = d => addTrackPointAt(d.id, T.day, false);
+ACT.editPoint = d => editTrackPoint(d.id);
+function editTrackPoint(id){
+  const C = T.C, t = C.track.find(x => x.id === id); if (!t) return;
+  openDialog({title: 'Точка маршруту', body: `${C.parties.length > 1 ? `<label class="field"><span>Загін</span><select id="tP">${C.parties.map(p => `<option value="${p.id}" ${p.id === t.party ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''}
+    <div class="field"><span>Дата</span>${dateInput(C, 'tD', t.day)}</div>
+    <label class="field"><span>Місце</span><select id="tL">${locSelectOptions(C, '— точка на мапі без назви —', t.loc)}</select></label>
+    <label class="field"><span>Примітка (видно гравцям)</span><input type="text" id="tN" value="${esc(t.note || '')}" placeholder="Напр.: ночівля, засідка, переправа"></label>`,
+    buttons: [{label: 'Видалити точку', danger: true, left: true, onClick: () => { C.track = C.track.filter(x => x.id !== id); changed(); }}, {label: 'Скасувати'},
+      {label: 'Зберегти', primary: true, onClick: dlg => { const day = readDateInput(C, 'tD', dlg.el); if (day == null){ toast('Перевір дату'); return false; }
+        const loc = val(dlg, '#tL') || null; if (loc && loc !== t.loc){ const c = elCenter(C, loc); if (c){ t.x = Math.round(c[0]); t.y = Math.round(c[1]); } }
+        if (day !== t.day) t.seq = Date.now(); t.day = day; t.loc = loc; t.note = val(dlg, '#tN').trim(); if (!t.note) delete t.note; const tp = $('#tP', dlg.el); if (tp) t.party = tp.value; changed(); }}]}); }
+
+// ---------- мітки й описи місць ----------
+ACT.addPin = () => { if (!T.C.map) return toast('Спершу завантаж мапу'); selectLoc(null); setMode('pin'); };
+function addPinAt(x, y){ const p = {id: newId('p'), x: Math.round(x), y: Math.round(y), type: 'poi', size: 30, label: 'Нова мітка', hidden: true}; T.C.pins.push(p); setMode('view'); changed(); selectLoc(p.id); editLoc(p.id, true); }
+ACT.editLoc = d => editLoc(d.id);
+function editLoc(id, isNew){
+  const C = T.C, e = elById(C, id); if (!e) return; const L = Object.assign({title: '', text: '', secret: ''}, C.locs[id]); const pin = e.t === 'pin';
+  const body = (pin ? `<div class="row"><label class="field"><span>Назва (підпис на мапі)</span><input type="text" id="lpLabel" value="${esc(e.o.label || '')}"></label><label class="field"><span>Значок</span><select id="lpType">${Object.keys(STAMPS).filter(k => k !== 'compass').map(k => `<option value="${k}" ${k === (e.o.type || 'poi') ? 'selected' : ''}>${esc(STAMPS[k].name)}</option>`).join('')}</select></label><label class="field" style="flex:0 0 90px"><span>Розмір</span><input type="number" id="lpSize" value="${e.o.size || 30}" min="12" max="240"></label></div>`
+      : `<label class="field"><span>Назва в трекері${e.o.label ? ` (на мапі — «${esc(e.o.label)}»)` : ''}</span><input type="text" id="lTitle" value="${esc(L.title)}" placeholder="${esc(e.o.label || elKind(e))}"></label>`)
+    + `<label class="field"><span>Опис для гравців</span><textarea id="lText" rows="5" placeholder="Що загін знає про це місце">${esc(L.text)}</textarea></label>
+    <label class="field secret"><span>Таємне — лише майстер</span><textarea id="lSecret" rows="4" placeholder="Що тут насправді">${esc(L.secret)}</textarea></label>
+    <label class="check"><input type="checkbox" id="lVis" ${elHidden(C, id) ? '' : 'checked'}> Видно гравцям</label>`;
+  openDialog({title: pin ? (isNew ? 'Нова мітка' : 'Мітка') : elName(C, id), body,
+    buttons: [pin && {label: 'Видалити мітку', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити мітку? Записи журналу лишаться, але без цього місця.', 'Видалити', true))) return false;
+        C.pins = C.pins.filter(p => p.id !== id); delete C.locs[id]; for (const en of C.entries) en.locs = (en.locs || []).filter(x => x !== id); for (const d of C.docs) if (d.loc === id) d.loc = null; for (const t of C.track) if (t.loc === id) t.loc = null; T.sel = null; changed(); }},
+      {label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => {
+        if (pin){ e.o.label = val(dlg, '#lpLabel').trim(); e.o.type = val(dlg, '#lpType'); e.o.size = Math.max(12, Math.min(240, parseInt(val(dlg, '#lpSize'), 10) || 30)); }
+        const nl = tidy({title: pin ? '' : val(dlg, '#lTitle').trim(), text: val(dlg, '#lText').trim(), secret: val(dlg, '#lSecret').trim()});
+        if (Object.keys(nl).length) C.locs[id] = nl; else delete C.locs[id];
+        setElHidden(C, id, !checked(dlg, '#lVis')); changed(); }}]}); }
+
+// ---------- роздатки ----------
+ACT.newDoc = d => editDoc(null, {type: d.type || 'text', loc: d.loc || null});
+ACT.editDoc = d => { ACT.closeViewer(); editDoc(d.id); };
+ACT.doc = d => openDocViewer(d.id);
+ACT.closeViewer = () => { const v = $('#viewer'); v.hidden = true; v.innerHTML = ''; };
+function editDoc(id, preset){
+  const C = T.C, old = id && C.docs.find(x => x.id === id); if (id && !old) return;
+  const d = old ? clone(old) : Object.assign({id: newId('h'), title: '', type: 'text', text: '', file: null, day: T.day, loc: T.sel && elById(C, T.sel) ? T.sel : null, hidden: true, secret: ''}, preset || {});
+  if (preset && preset.loc === null && T.sel) d.loc = T.sel;
+  let img = null; // новий data URL
+  const body = `<label class="field"><span>Назва</span><input type="text" id="dTitle" value="${esc(d.title || '')}" placeholder="Напр.: Лист барона Вальда"></label>
+    <div class="toolrow"><label class="check" style="margin:0"><input type="radio" name="dType" value="text" ${d.type !== 'image' ? 'checked' : ''}> Текст</label><label class="check" style="margin:0"><input type="radio" name="dType" value="image" ${d.type === 'image' ? 'checked' : ''}> Зображення</label></div>
+    <div id="dImgBox"><button type="button" class="btn solid small" id="dPick">Вибрати зображення…</button><img class="imgprev" id="dPrev" alt="" hidden><p class="hint">Стиснеться до 1800 px по довшій стороні (JPEG).</p></div>
+    <label class="field"><span id="dTextLbl">Текст роздатки</span><textarea id="dText" rows="9">${esc(d.text || '')}</textarea></label>
+    <div class="row"><div class="field"><span>Коли знайдено</span>${dateInput(C, 'dDay', d.day ?? T.day)}</div><label class="field"><span>Де знайдено</span><select id="dLoc">${locSelectOptions(C, '— не вказано —', d.loc)}</select></label></div>
+    <label class="field secret"><span>Таємне — лише майстер</span><textarea id="dSecret" rows="2">${esc(d.secret || '')}</textarea></label>
+    <label class="check"><input type="checkbox" id="dFound" ${d.hidden ? '' : 'checked'}> Гравці вже знайшли — показати їм</label>`;
+  openDialog({title: old ? 'Роздатка' : 'Нова роздатка', body, wide: true,
+    buttons: [old && {label: 'Видалити', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити роздатку «' + (d.title || 'Без назви') + '»?', 'Видалити', true))) return false;
+        C.docs = C.docs.filter(x => x.id !== id); for (const en of C.entries) en.docs = (en.docs || []).filter(x => x !== id); dropFile(old.file); changed(); }},
+      {label: 'Скасувати'},
+      {label: 'Зберегти', primary: true, onClick: async dlg => {
+        const type = ($('input[name=dType]:checked', dlg.el) || {}).value || 'text', day = readDateInput(C, 'dDay', dlg.el);
+        if (type === 'image' && !img && !d.file){ toast('Вибери зображення'); return false; }
+        Object.assign(d, {type, title: val(dlg, '#dTitle').trim(), text: val(dlg, '#dText').trim(), day, loc: val(dlg, '#dLoc') || null, secret: val(dlg, '#dSecret').trim(), hidden: !checked(dlg, '#dFound')});
+        if (!d.title){ toast('Дай роздатці назву'); return false; }
+        if (type === 'image' && img){ const fid = await putFile(img); if (d.file && d.file !== fid) dropFile(d.file); d.file = fid; }
+        if (type === 'text' && d.file){ dropFile(d.file); d.file = null; }
+        tidy(d); if (!d.file) delete d.file; if (!d.hidden) delete d.hidden;
+        if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, d); } else C.docs.push(d); changed(); }}],
+    onMount(dlg){ const sync = () => { const im = ($('input[name=dType]:checked', dlg.el) || {}).value === 'image'; $('#dImgBox', dlg.el).hidden = !im; $('#dTextLbl', dlg.el).textContent = im ? 'Підпис або транскрипція (необов\'язково)' : 'Текст роздатки'; };
+      $$('input[name=dType]', dlg.el).forEach(r => r.addEventListener('change', sync)); sync();
+      const prev = $('#dPrev', dlg.el); if (d.file) getFile(d.file).then(u => { if (u && !img){ prev.src = u; prev.hidden = false; } });
+      $('#dPick', dlg.el).addEventListener('click', async () => { const f = await pickFile('image/*'); if (!f) return; try { img = await compressImage(f); prev.src = img; prev.hidden = false; if (!$('#dTitle', dlg.el).value) $('#dTitle', dlg.el).value = f.name.replace(/\.[^.]+$/, ''); } catch (e){ toast(e.message); } }); } }); }
+async function openDocViewer(id){
+  const v = V(), d = docOf(v, id); if (!d) return; const dmv = dmView(), el = $('#viewer');
+  const refs = (v.entries || []).filter(en => (en.docs || []).includes(id)).sort(byDay);
+  const meta = [d.day != null ? fmtDay(v, d.day) : '', d.loc && elById(v, d.loc) ? elName(v, d.loc) : ''].filter(Boolean).join(' · ');
+  const foot = `<div class="vfoot">${d.loc && elById(v, d.loc) ? `<div class="chips">${locChip(v, d.loc)}</div>` : ''}${refs.length ? `<p class="muted">Згадується в журналі:</p>${refs.map(en => entryHtml(v, en)).join('')}` : ''}${dmv && d.secret ? `<div class="secret md">${md(d.secret)}</div>` : ''}${dmv && d.hidden ? '<p class="sec">Гравці цю роздатку ще не бачать.</p>' : ''}</div>`;
+  el.innerHTML = `<div class="vhead"><h3>${esc(d.title || 'Без назви')}</h3><span class="vmeta">${esc(meta)}</span>${dmv ? `<button class="btn solid small" data-act="editDoc" data-id="${d.id}">✎ Змінити</button>` : ''}<button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div>
+    <div class="vbody" id="vBody">${d.type === 'image' ? '<p class="muted">Завантаження…</p>' : `<div style="width:100%;max-width:720px"><div class="letter md">${md(d.text) || '<p><i>порожньо</i></p>'}</div>${foot}</div>`}</div>`;
+  el.hidden = false;
+  if (d.type === 'image'){ const u = await getFile(d.file); const b = $('#vBody', el); if (!b) return;
+    b.innerHTML = u ? `<div style="display:flex;flex-direction:column;align-items:center;gap:12px;max-width:100%"><img src="${u}" alt="${esc(d.title || '')}" id="vImg" title="Клік — збільшити">${d.text ? `<div class="letter md" style="font-size:17px;padding:18px 24px">${md(d.text)}</div>` : ''}${foot}</div>` : '<p class="muted">Не вдалося завантажити зображення.</p>';
+    const im = $('#vImg', b); if (im) im.addEventListener('click', () => b.classList.toggle('zoom')); b.classList.add('img'); } }
+
+// ---------- нотатки ----------
+ACT.newNote = d => editNote(null, false, {loc: d.loc || T.sel || null});
+ACT.editNote = d => editNote(d.id, !!d.priv);
+ACT.delNote = async d => { if (!(await confirmDialog('Видалити нотатку?', 'Видалити', true))) return; const p = d.priv ? `mine/${store.uid}/${d.id}` : `notes/${d.id}`;
+  try { await store.remove(roomPath(T.room, p)); } catch (e){ toast('Не вдалося видалити: ' + e.message); } };
+function editNote(id, priv, preset){
+  const v = V(), src = priv ? T.mine : T.notes, old = id && src[id]; if (id && !old) return;
+  const n = old ? Object.assign({}, old) : Object.assign({text: '', loc: null, day: T.day}, preset || {});
+  const body = `<label class="field"><span>Нотатка</span><textarea id="nT" rows="6" placeholder="Підозри, плани, кого розпитати, що купити…">${esc(n.text)}</textarea></label>
+    <label class="field"><span>Місце</span><select id="nL">${locSelectOptions(v, '— без місця —', n.loc)}</select></label>
+    <label class="check"><input type="checkbox" id="nDo" ${n.day != null ? 'checked' : ''}> Прив'язати до дати в грі</label><div class="field" id="nDayBox">${dateInput(v, 'nD', n.day ?? T.day)}</div>
+    <label class="check"><input type="checkbox" id="nP" ${priv ? 'checked' : ''}> Лише для мене (інші не побачать)</label>`;
+  openDialog({title: old ? 'Нотатка' : 'Нова нотатка', body,
+    buttons: [{label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: async dlg => {
+      const text = val(dlg, '#nT').trim(); if (!text){ toast('Нотатка порожня'); return false; }
+      const toPriv = checked(dlg, '#nP'), nid = id || newId('m');
+      const rec = {uid: store.uid, author: isDM() ? 'Майстер' : T.name, text, loc: val(dlg, '#nL') || null, day: checked(dlg, '#nDo') ? readDateInput(v, 'nD', dlg.el) : null, created: (old && old.created) || Date.now(), updated: Date.now()};
+      for (const k of ['loc', 'day']) if (rec[k] == null) delete rec[k];
+      const R = roomPath(T.room), up = {};
+      up[`${R}/${toPriv ? 'mine/' + store.uid : 'notes'}/${nid}`] = rec; if (old && priv !== toPriv) up[`${R}/${priv ? 'mine/' + store.uid : 'notes'}/${nid}`] = null;
+      try { await store.update(up); } catch (e){ toast('Не вдалося зберегти: ' + e.message); return false; } }}],
+    onMount(dlg){ const s = () => { $('#nDayBox', dlg.el).hidden = !checked(dlg, '#nDo'); }; $('#nDo', dlg.el).addEventListener('change', s); s(); } }); }
+
+// ---------- календар ----------
+ACT.calendar = () => {
+  const C = T.C, cal = clone(calOf(C)); if (!Array.isArray(cal.weekdays)) cal.weekdays = [];
+  const rows = () => cal.months.map((m, i) => `<div class="monthrow" data-i="${i}"><input type="text" value="${esc(m.name)}" data-k="name" aria-label="Назва місяця" placeholder="Назва"><input type="text" value="${esc(m.gen || '')}" data-k="gen" aria-label="Родовий відмінок" placeholder="(кого? чого?) — березня"><input type="number" min="1" max="999" value="${m.days}" data-k="days" aria-label="Днів"><button type="button" class="btn solid small" data-del="${i}" title="Прибрати місяць">×</button></div>`).join('');
+  const wsOpts = () => cal.weekdays.map((w, i) => `<option value="${i}" ${i === (cal.weekStart | 0) ? 'selected' : ''}>${esc(w)}</option>`).join('');
+  openDialog({title: 'Календар кампанії', wide: true, body: `<p class="hint">Дати зберігаються як номер дня, тож після зміни календаря записи просто покажуться в новій системі.</p>
+    <div class="monthrow hint" style="margin:0"><span>Місяць</span><span>Родовий відмінок (для дат)</span><span>Днів</span><span></span></div><div id="calM">${rows()}</div>
+    <div class="toolrow"><button type="button" class="btn solid small" id="calAdd">+ місяць</button><button type="button" class="btn solid small" id="calDef">Типовий (як у нас)</button></div>
+    <label class="field"><span>Дні тижня через кому (порожньо — без тижнів)</span><input type="text" id="calW" value="${esc(cal.weekdays.join(', '))}"></label>
+    <div class="row"><label class="field"><span>Позначка після року</span><input type="text" id="calE" value="${esc(cal.era || '')}" placeholder="р., Е.С., від Сюзеренату…"></label><label class="field"><span>Перший день 1-го року — це</span><select id="calWs">${wsOpts()}</select></label></div>`,
+    buttons: [{label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => { read(dlg); if (!cal.months.length){ toast('Потрібен хоча б один місяць'); return false; } C.calendar = cal; changed(); }}],
+    onMount(dlg){ const box = $('#calM', dlg.el);
+      box.addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; read(dlg); cal.months.splice(+b.dataset.del, 1); box.innerHTML = rows(); });
+      $('#calAdd', dlg.el).addEventListener('click', () => { read(dlg); cal.months.push({name: 'Місяць ' + (cal.months.length + 1), gen: '', days: 30}); box.innerHTML = rows(); });
+      $('#calDef', dlg.el).addEventListener('click', () => { Object.assign(cal, clone(DEFAULT_CALENDAR)); box.innerHTML = rows(); $('#calW', dlg.el).value = cal.weekdays.join(', '); $('#calE', dlg.el).value = cal.era; $('#calWs', dlg.el).innerHTML = wsOpts(); });
+      $('#calW', dlg.el).addEventListener('change', () => { read(dlg); $('#calWs', dlg.el).innerHTML = wsOpts(); }); } });
+  function read(dlg){ cal.months = $$('.monthrow[data-i]', dlg.el).map(r => ({name: $('[data-k=name]', r).value.trim() || 'Місяць', gen: $('[data-k=gen]', r).value.trim(), days: Math.max(1, Math.min(999, parseInt($('[data-k=days]', r).value, 10) || 30))}));
+    cal.months.forEach(m => { if (!m.gen) delete m.gen; });
+    cal.weekdays = $('#calW', dlg.el).value.split(',').map(s => s.trim()).filter(Boolean); cal.era = $('#calE', dlg.el).value.trim(); const ws = $('#calWs', dlg.el); cal.weekStart = ws && ws.value !== '' ? Math.min(+ws.value, Math.max(0, cal.weekdays.length - 1)) : 0; } };
+
+// ---------- імпорт мапи ----------
+function editorLibrary(){ try { const l = JSON.parse(localStorage.getItem('suzerain-maps-v1:index') || '[]'); return Array.isArray(l) ? l.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)) : []; } catch (e){ return []; } }
+ACT.importMap = () => {
+  const C = T.C, lib = editorLibrary(); let picked = null;
+  const body = `${C.map ? '<p class="hint">Мапу буде замінено новою версією. Видимість, описи, записи й маршрути прив\'язані до id елементів — редактор їх не змінює, тож усе збережеться для того, що лишилося на мапі.</p>' : ''}
+    <h4 class="hint" style="margin:6px 0">З редактора в цьому браузері</h4>
+    ${lib.length ? lib.map(m => { let th = ''; try { th = localStorage.getItem('suzerain-maps-v1:thumb:' + m.id) || ''; } catch (e){} return `<button type="button" class="pickrow" data-lib="${esc(m.id)}">${th ? `<img src="${esc(th)}" alt="">` : '<img alt="">'}<span class="grow" data-noi18n>${esc(m.name || 'Без назви')}<small>${m.W || '?'}×${m.H || '?'}${m.updated ? ' · ' + esc(fmtReal(m.updated)) : ''}</small></span></button>`; }).join('')
+      : `<p class="hint">Не знайдено. Мапи редактора видно тут, коли редактор і трекер відкриті з одного сайту (обидва на olshenua.github.io). Інакше збережи мапу в редакторі кнопкою «Зберегти» (.json) і вибери файл.</p>`}
+    <h4 class="hint" style="margin:12px 0 6px">Інші джерела</h4>
+    <button type="button" class="pickrow" data-src="file">📄 <span class="grow">Файл .json з редактора…</span></button>
+    <button type="button" class="pickrow" data-src="example">🗺 <span class="grow">Північний Крайтрен<small>приклад із редактора</small></span></button>
+    <p class="hint" id="imSel" style="color:var(--text)"></p>
+    ${C.map ? `<label class="check"><input type="checkbox" id="imNew" checked> Нове на мапі (чого не було в попередній версії) — одразу сховати від гравців</label>` : `<label class="check"><input type="checkbox" id="imHide" checked> Сховати від гравців усе, крім природи й води — відкриватимеш місця поступово</label>`}`;
+  openDialog({title: C.map ? 'Оновити мапу' : 'Завантажити мапу', body, wide: true, noFocus: true,
+    buttons: [{label: 'Скасувати'}, {label: C.map ? 'Оновити' : 'Завантажити', primary: true, onClick: dlg => { if (!picked){ toast('Вибери мапу'); return false; }
+      applyImportedMap(picked, {hideAll: checked(dlg, '#imHide'), hideNew: checked(dlg, '#imNew')}); }}],
+    onMount(dlg){ const mark = (btn, m, label) => { picked = m; $$('.pickrow', dlg.el).forEach(b => b.classList.toggle('on', b === btn)); $('#imSel', dlg.el).textContent = 'Вибрано: ' + label + ` (${m.W}×${m.H}, фігур: ${m.shapes.length})`; };
+      dlg.el.addEventListener('click', async e => { const b = e.target.closest('.pickrow'); if (!b) return;
+        try {
+          if (b.dataset.lib){ const m = JSON.parse(localStorage.getItem('suzerain-maps-v1:map:' + b.dataset.lib)); normalizeMap(m); mark(b, m, m.name || 'мапа з редактора'); }
+          else if (b.dataset.src === 'file'){ const f = await pickFile('.json,application/json'); if (!f) return; const m = JSON.parse(await f.text()); normalizeMap(m); if (!m.name) m.name = f.name.replace(/\.json$/i, ''); mark(b, m, m.name); }
+          else if (b.dataset.src === 'example'){ const r = await fetch('maps/kraitren-north-start.json'); const m = await r.json(); normalizeMap(m); m.name = 'Північний Крайтрен'; mark(b, m, m.name); }
+        } catch (er){ console.error(er); toast('Не вдалося прочитати мапу: ' + er.message); } }); } }); };
+function applyImportedMap(m, o){
+  const C = T.C, prev = C.map; const prevIds = prev ? new Set([].concat(prev.shapes || [], prev.stamps || [], prev.texts || []).map(x => x.id)) : null;
+  C.map = m; for (const id in C.vis) if (!elById(C, id)) delete C.vis[id];
+  for (const e of visItems()){ if (e.t === 'pin' || isNatureEl(e)) continue; if (o.hideAll || (o.hideNew && prevIds && !prevIds.has(e.o.id))) setElHidden(C, e.o.id, true); }
+  MV.auto = true; changed(); toast(prev ? 'Мапу оновлено' : 'Мапу завантажено'); }
+
+// ---------- резервна копія ----------
+ACT.exportBackup = async () => { const C = T.C, files = {}; for (const fid of new Set(docFileIds(C.docs))){ const u = await getFile(fid); if (u) files[fid] = u; }
+  const out = {suzerainTracker: 1, exported: new Date().toISOString(), room: T.room, campaign: C, files};
+  downloadBlob(fileSafe(C.name) + '.campaign.json', new Blob([JSON.stringify(out)], {type: 'application/json'})); toast('Резервну копію збережено'); };
+ACT.importBackup = async () => { const f = await pickFile('.json,application/json'); if (!f) return; let o; try { o = JSON.parse(await f.text()); } catch (e){ return toast('Не вдалося прочитати файл'); }
+  const C2 = o && o.campaign; if (!C2 || !Array.isArray(C2.entries)) return toast('Це не резервна копія трекера');
+  if (!(await confirmDialog(`Замінити всю кампанію «${T.C.name}» вмістом файлу («${C2.name || 'без назви'}»)? Поточні записи, видимість і маршрути буде перезаписано.`, 'Замінити', true))) return;
+  for (const fid in o.files || {}){ await store.set(roomPath(T.room, 'dmfiles/' + fid), o.files[fid]); T.files[fid] = o.files[fid]; }
+  T.C = migrateCampaign(C2); MV.auto = true; changed(); toast('Кампанію відновлено з файлу'); };
+
+// ---------- підказки ----------
+ACT.help = () => alertDialog('Як користуватися', `
+  <h4 class="hint">Усім</h4><ul class="md" style="padding-left:1.2em">
+  <li>Клік по місцю на мапі — віконце: що там відбувалося, хто там був, знахідки, нотатки.</li>
+  <li>Таймлайн унизу: перемикай дату (◀ ▶ — день, ⏮ ⏭ — подія) і дивись, де тоді був загін і яким шляхом ішов. Клавіші ← → (з Shift — до події).</li>
+  <li>Нотатки може писати кожен; «лише для мене» не бачить ніхто інший.</li>
+  <li>Мапу тягни мишкою чи пальцем, масштаб — колесо або два пальці.</li></ul>
+  ${isDM() ? `<h4 class="hint">Майстру</h4><ul class="md" style="padding-left:1.2em">
+  <li>Око у віконці місця або вкладка «Видимість» — сховати від гравців чи показати. Приховане на твоїй мапі заштриховане фіолетовим. Клавіша H — сховати/показати вибране.</li>
+  <li>«Очима гравців» — подивитися мапу й журнал так, як їх бачать гравці.</li>
+  <li>Записи журналу прив'язуються до місць, дат, сесій і персонажів. Поле «Таємне» гравці не бачать ніколи.</li>
+  <li>Маршрут: вкладка «Загін» → «Маршрут на мапі», або «⚑ Загін тут» у віконці місця. Точка ставиться на дату з таймлайну.</li>
+  <li>Мапа малюється в редакторі; «Оновити мапу» у вкладці «Кампанія» зберігає всі прив'язки.</li>
+  <li>Усе зберігається само. Резервна копія — у вкладці «Кампанія».</li></ul>` : ''}`);

@@ -1,0 +1,57 @@
+{
+  "rules": {
+    "roomKeys": {
+      "$room": {
+        ".write": "auth != null && !data.exists() && newData.isString() && newData.val().length === 64"
+      }
+    },
+    "rooms": {
+      "$room": {
+        "meta": {
+          ".read": true,
+          ".write": "auth != null && root.child('rooms').child($room).child('dms').child(auth.uid).exists()"
+        },
+        "dms": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && newData.isString() && newData.val() === root.child('roomKeys').child($room).val()"
+          }
+        },
+        "pub": {
+          ".read": true,
+          ".write": "auth != null && root.child('rooms').child($room).child('dms').child(auth.uid).exists()"
+        },
+        "pubfiles": {
+          ".read": true,
+          ".write": "auth != null && root.child('rooms').child($room).child('dms').child(auth.uid).exists()"
+        },
+        "dm": {
+          ".read": "auth != null && root.child('rooms').child($room).child('dms').child(auth.uid).exists()",
+          ".write": "auth != null && root.child('rooms').child($room).child('dms').child(auth.uid).exists()"
+        },
+        "dmfiles": {
+          ".read": "auth != null && root.child('rooms').child($room).child('dms').child(auth.uid).exists()",
+          ".write": "auth != null && root.child('rooms').child($room).child('dms').child(auth.uid).exists()"
+        },
+        "notes": {
+          ".read": true,
+          "$note": {
+            ".write": "auth != null && (root.child('rooms').child($room).child('dms').child(auth.uid).exists() || (!data.exists() && newData.child('uid').val() === auth.uid) || (data.child('uid').val() === auth.uid && (!newData.exists() || newData.child('uid').val() === auth.uid)))",
+            ".validate": "newData.hasChildren(['uid', 'text']) && newData.child('text').isString() && newData.child('text').val().length <= 20000"
+          }
+        },
+        "mine": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "members": {
+          ".read": true,
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        }
+      }
+    }
+  }
+}

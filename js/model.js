@@ -1,0 +1,144 @@
+"use strict";
+// Модель кампанії. C — повний стан майстра; P = derivePublic(C) — те, що бачать гравці.
+// Правила приватності (діють і для майбутніх розділів, без окремого коду):
+//  • поле `secret` будь-де — лише для майстра;
+//  • об'єкт у масиві з `hidden: true` гравцям не потрапляє;
+//  • елементи мапи з редактора (фігури, штампи, тексти) ховаються через C.vis[id] = {hidden: true};
+//  • розділи з DM_ONLY не публікуються взагалі.
+// Кожен верхньорівневий ключ C — окремий «розділ»: зберігається і публікується окремим рядком JSON (див. app.js flush).
+
+const CAMPAIGN_V = 1;
+const DM_ONLY = ['vis'];
+const PARTY_COLORS = ['#8a1c1c', '#1f4e8a', '#2f6b2a', '#7a4a10', '#5b2a7a', '#0f6b6b'];
+
+function newCampaign(name){
+  const cal = clone(DEFAULT_CALENDAR);
+  return {
+    v: CAMPAIGN_V, name: name || 'Нова кампанія',
+    map: null,          // мапа з редактора як є (JSON редактора)
+    vis: {},            // id елемента мапи → {hidden: true}
+    locs: {},           // id місця → {title, text, secret}: опис місця поверх мапи
+    pins: [],           // мітки трекера: {id, x, y, type, size, label, hidden}
+    calendar: cal,
+    now: dateToDay(cal, 1000, 0, 1),   // «сьогодні» в грі
+    chars: [],          // {id, name, player, color, text, hidden}
+    parties: [{id: 'g1', name: 'Загін', color: PARTY_COLORS[0]}],
+    track: [],          // точки маршруту: {id, party, day, seq, x, y, loc, note}
+    sessions: [],       // {id, n, title, real, text, secret}
+    entries: [],        // журнал: {id, day, session, title, text, locs[], chars[], docs[], hidden, secret}
+    docs: [],           // роздатки: {id, title, type:'text'|'image', text, file, day, loc, hidden, secret}
+  };
+}
+function migrateCampaign(C){
+  C = C || {}; const d = newCampaign(C.name);
+  for (const k in d){ if (C[k] === undefined || C[k] === null && k !== 'map') C[k] = d[k]; }
+  for (const k of ['pins', 'chars', 'parties', 'track', 'sessions', 'entries', 'docs']) if (!Array.isArray(C[k])) C[k] = [];
+  for (const k of ['vis', 'locs']) if (!C[k] || typeof C[k] !== 'object' || Array.isArray(C[k])) C[k] = {};
+  if (!C.parties.length) C.parties.push({id: 'g1', name: 'Загін', color: PARTY_COLORS[0]});
+  for (const e of C.entries){ if (!Array.isArray(e.locs)) e.locs = []; if (!Array.isArray(e.chars)) e.chars = []; if (!Array.isArray(e.docs)) e.docs = []; }
+  C.v = CAMPAIGN_V; return C;
+}
+
+// Мапа з редактора: масиви на місці, у кожного елемента є id (s… — фігури, d… — штампи й тексти).
+function normalizeMap(m){
+  if (!m || !Array.isArray(m.shapes)) throw new Error('Це не мапа редактора: немає shapes');
+  if (typeof migrateNature === 'function') migrateNature(m);
+  if (!Array.isArray(m.stamps)) m.stamps = []; if (!Array.isArray(m.texts)) m.texts = [];
+  let n = 1; const num = id => +String(id || '').slice(1) || 0;
+  for (const o of m.shapes.concat(m.stamps, m.texts)) n = Math.max(n, num(o.id) + 1);
+  for (const s of m.shapes) if (!s.id) s.id = 's' + (n++);
+  for (const o of m.stamps.concat(m.texts)) if (!o.id) o.id = 'd' + (n++);
+  m.W = Math.round(m.W || 3200); m.H = Math.round(m.H || 1513); return m;
+}
+
+// ================= що бачать гравці =================
+function stripSecrets(v){
+  if (Array.isArray(v)) return v.filter(x => !(x && typeof x === 'object' && x.hidden === true)).map(stripSecrets);
+  if (v && typeof v === 'object'){ const o = {}; for (const k in v){ if (k === 'secret' || k === 'hidden') continue; o[k] = stripSecrets(v[k]); } return o; }
+  return v;
+}
+function elHidden(C, id){ if (!id || !C) return false; if (id[0] === 'p'){ const p = (C.pins || []).find(x => x.id === id); return !!(p && p.hidden); } return !!(C.vis && C.vis[id] && C.vis[id].hidden); }
+function setElHidden(C, id, h){ if (id[0] === 'p'){ const p = C.pins.find(x => x.id === id); if (p) p.hidden = !!h; return; } if (h) C.vis[id] = {hidden: true}; else delete C.vis[id]; }
+function publicMap(C){ const m = C.map, keep = o => !elHidden(C, o.id), o = {};
+  for (const k in m){ if (k === 'shapes' || k === 'stamps' || k === 'texts') o[k] = (m[k] || []).filter(keep); else if (k !== 'exportRect') o[k] = m[k]; }
+  return o; }
+function derivePublic(C){
+  const P = {};
+  for (const k of Object.keys(C)){
+    if (DM_ONLY.includes(k)) continue;
+    if (k === 'map') P.map = C.map ? publicMap(C) : null;
+    else if (k === 'locs'){ P.locs = {}; for (const id in C.locs){ if (elHidden(C, id)) continue; const L = stripSecrets(C.locs[id]); if (L.title || L.text) P.locs[id] = L; } }
+    else P[k] = stripSecrets(C[k]);
+  }
+  return P;
+}
+function docFileIds(docs){ return (docs || []).filter(d => d.type === 'image' && d.file).map(d => d.file); }
+
+// ================= елементи мапи як місця =================
+function mapOf(v){ return (v && v.map) || {shapes: [], stamps: [], texts: []}; }
+function elById(v, id){
+  if (!id || !v) return null;
+  if (id[0] === 'p'){ const o = (v.pins || []).find(p => p.id === id); return o ? {t: 'pin', o} : null; }
+  const m = mapOf(v); let o;
+  if ((o = (m.shapes || []).find(s => s.id === id))) return {t: 'shape', o};
+  if ((o = (m.stamps || []).find(s => s.id === id))) return {t: 'stamp', o};
+  if ((o = (m.texts || []).find(s => s.id === id))) return {t: 'text', o};
+  return null;
+}
+function elKind(e){
+  if (!e) return ''; const o = e.o;
+  if (e.t === 'pin') return 'Мітка' + (STAMPS[o.type] && o.type !== 'poi' ? ' · ' + STAMPS[o.type].name : '');
+  if (e.t === 'stamp') return (STAMPS[o.type] || {}).name || 'Штамп';
+  if (e.t === 'text') return 'Напис';
+  if (o.kind === 'terrain') return (TERRAINS[o.terrain] || {}).name || 'Ландшафт';
+  return KIND_NAME[o.kind] || o.kind;
+}
+function elName(v, id){
+  const L = (v.locs || {})[id]; if (L && L.title) return L.title;
+  const e = elById(v, id); if (!e) return 'Невідоме місце';
+  if (e.o.label) return e.o.label;
+  if (e.t === 'text' && e.o.text) return String(e.o.text).split('\n')[0].slice(0, 60);
+  return elKind(e);
+}
+function hasLocInfo(v, id){ const L = (v.locs || {})[id]; return !!(L && (L.title || L.text || L.secret)); }
+function elNamed(v, id){ const e = elById(v, id); return !!e && (hasLocInfo(v, id) || !!e.o.label || e.t === 'pin' || (e.t === 'text' && !!e.o.text)); }
+function pinStamp(p){ return {x: p.x, y: p.y, type: STAMPS[p.type] ? p.type : 'poi', size: p.size || 30, label: p.label || '', labelSize: p.labelSize || 22, labelPos: p.labelPos, halo: true}; }
+function elBox(v, id){ const e = elById(v, id); if (!e) return null; const o = e.o;
+  if (e.t === 'pin') return stampBox(pinStamp(o)); if (e.t === 'stamp') return stampBox(o);
+  if (e.t === 'text') return [o.x, o.y, o.x + o.w, o.y + o.h];
+  return bbox(shapePts(o)); }
+// Точка «всередині» місця: для зон — найглибша точка (щоб маркер загону не опинився поза зоною).
+function elCenter(v, id){ const e = elById(v, id); if (!e) return null; const o = e.o;
+  if (e.t === 'pin' || e.t === 'stamp') return [o.x, o.y];
+  if (e.t === 'text') return [o.x + o.w / 2, o.y + o.h / 2];
+  if (o.shape === 'line'){ const p = o.pts; return p[Math.floor(p.length / 2)].slice(); }
+  const b = bbox(shapePts(o)); let best = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], bd = -1;
+  for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++){ const x = b[0] + (b[2] - b[0]) * i / 16, y = b[1] + (b[3] - b[1]) * j / 16; if (!inside(o, x, y)) continue; const d = depthIn(o, x, y); if (d > bd){ bd = d; best = [x, y]; } }
+  return best; }
+// Список місць для вибору у формах: усе, що має назву або опис, плюс мітки.
+function locOptions(v, extraId){
+  const out = [], seen = new Set(); const add = id => { if (seen.has(id) || !elById(v, id)) return; seen.add(id); out.push({id, name: elName(v, id), kind: elKind(elById(v, id))}); };
+  for (const p of v.pins || []) add(p.id);
+  const m = mapOf(v); for (const o of (m.stamps || []).concat(m.texts || [], m.shapes || [])) if (o.type !== 'compass' && elNamed(v, o.id)) add(o.id);
+  for (const id in v.locs || {}) add(id);
+  if (extraId) add(extraId);
+  return out.sort((a, b) => collator.compare(a.name, b.name));
+}
+
+// ================= запити =================
+const byDay = (a, b) => (a.day ?? -1e9) - (b.day ?? -1e9) || (a.seq || 0) - (b.seq || 0);
+function entriesAt(v, id){ return (v.entries || []).filter(e => (e.locs || []).includes(id)).sort(byDay); }
+function docsAt(v, id){ return (v.docs || []).filter(d => d.loc === id).sort(byDay); }
+function visitsAt(v, id){ return (v.track || []).filter(t => t.loc === id).sort(byDay); }
+function partyPts(v, pid){ return (v.track || []).filter(t => t.party === pid).sort(byDay); }
+function partyAt(v, pid, day){ let last = null; for (const t of partyPts(v, pid)){ if (t.day <= day) last = t; else break; } return last; }
+function charOf(v, id){ return (v.chars || []).find(c => c.id === id); }
+function docOf(v, id){ return (v.docs || []).find(d => d.id === id); }
+function sessionOf(v, id){ return id ? (v.sessions || []).find(s => s.id === id) : null; }
+function partyOf(v, id){ return (v.parties || []).find(p => p.id === id); }
+function eventDays(v){ const s = new Set(); for (const e of v.entries || []) if (e.day != null) s.add(e.day); for (const t of v.track || []) s.add(t.day); for (const d of v.docs || []) if (d.day != null) s.add(d.day);
+  return [...s].sort((a, b) => a - b); }
+// Найближче назване місце до точки (для підпису «загін біля …»).
+function placeNear(v, x, y, maxD){ let best = null, bd = maxD || 160;
+  for (const o of locOptions(v)){ const c = elCenter(v, o.id); if (!c) continue; const d = Math.hypot(c[0] - x, c[1] - y); if (d < bd){ bd = d; best = o; } } return best; }
+function pointName(v, t){ if (t.loc && elById(v, t.loc)) return elName(v, t.loc); const n = placeNear(v, t.x, t.y); return n ? 'біля: ' + n.name : 'у дорозі'; }
