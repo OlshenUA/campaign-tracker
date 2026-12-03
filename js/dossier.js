@@ -43,26 +43,31 @@ function locSummary(v, id){
     docsAt(v, id).length && plural(docsAt(v, id).length, 'роздатка', 'роздатки', 'роздаток'), locNotes(id).length && plural(locNotes(id).length, 'нотатка', 'нотатки', 'нотаток')].filter(Boolean).join(' · '); }
 
 // ---------- вікно: спільне ----------
+const viewDir = w => w.t === 'status' ? 'r' : w.t === 'char' ? 'l' : 'b';
+// Закрити з анімацією (вікно їде туди, звідки з'явилося); роздатка й зображення закриваються одразу.
+function closeViewAnimated(){ const el = $('#viewer'), w = T.view; if (!w || el.hidden || !el.classList.contains('float') || matchMedia('(prefers-reduced-motion: reduce)').matches){ closeAllViews(); return; }
+  T.view = null; T.viewAnim = null; el.classList.remove('in-b', 'in-r', 'in-l'); el.classList.add('out-' + viewDir(w)); setTimeout(() => { if (!T.view) closeAllViews(); }, 300); }
 const viewKey = w => w.t + ':' + (w.id || '') + (w.t === 'journal' ? ':' + (T.jw.tab || 'chron') : '');
 function renderView(){
   const el = $('#viewer'), w = T.view; if (!w || w.t === 'doc' || w.t === 'img') return;
   const key = viewKey(w), a = document.activeElement;
   if (a && a.id === 'quickT' && el.contains(a) && el.dataset.view === key) return;   // не перемальовувати, поки гравець пише швидкі нотатки
   const body = $('.vbody', el), st = body ? body.scrollTop : 0, fresh = el.hidden || el.dataset.view !== key;
+  if (el.hidden || /\bout-/.test(el.className) || !el.classList.contains('float')) T.viewAnim = 'in-' + viewDir(w);   // щойно з'являється — виїжджає
   const html = w.t === 'dossier' ? dossierHtml(w.id) : w.t === 'char' ? charSheetHtml(w.id) : w.t === 'status' ? statusHtml() : journalWinHtml(); if (html == null){ closeAllViews(); return; }
-  el.className = 'viewer float'; el.innerHTML = html; el.dataset.view = key; el.hidden = false; const b = $('.vbody', el);
+  el.className = 'viewer float' + (T.viewAnim ? ' ' + T.viewAnim : ''); if (T.viewAnim){ const a = T.viewAnim; setTimeout(() => { el.classList.remove(a); if (T.viewAnim === a) T.viewAnim = null; }, 380); } el.innerHTML = html; el.dataset.view = key; el.hidden = false; const b = $('.vbody', el);
   mountDocs(el); mountToc(el); if (w.t === 'char') mountCharSheet(el);
   const jump = T.jwJumpTo && document.getElementById(T.jwJumpTo); T.jwJumpTo = null;
   if (w.t === 'journal' && (T.jw.tab || 'chron') === 'chron') mountJournalWin(el, fresh);
   else if (jump) b.scrollTop = jump.getBoundingClientRect().top - b.getBoundingClientRect().top - 8;
   else if (!fresh) b.scrollTop = st; }
 function openView(w){ T.view = w; $('#viewer').dataset.view = ''; renderView(); }
-function closeAllViews(){ T.view = null; const v = $('#viewer'); v.hidden = true; v.innerHTML = ''; v.dataset.view = ''; v.className = 'viewer'; }
-ACT.closeViewer = () => { const w = T.view; if (w && w.back){ openView(w.back); return; } closeAllViews(); };
+function closeAllViews(){ T.view = null; T.viewAnim = null; const v = $('#viewer'); v.hidden = true; v.innerHTML = ''; v.dataset.view = ''; v.className = 'viewer'; }
+ACT.closeViewer = () => { const w = T.view; if (w && w.back){ openView(w.back); return; } closeViewAnimated(); };
 ACT.doc = d => { const back = T.view && T.view.t !== 'doc' ? T.view : null; T.view = {t: 'doc', id: d.id, back}; $('#viewer').dataset.view = ''; openDocViewer(d.id); };
 ACT.locMap = d => { closeAllViews(); selectLoc(d.id, true); };
 ACT.dossier = d => openView({t: 'dossier', id: d.id});
-ACT.journalWin = () => { if (T.view && T.view.t === 'journal'){ closeAllViews(); return; } openView({t: 'journal'}); };
+ACT.journalWin = () => { if (T.view && T.view.t === 'journal'){ closeViewAnimated(); return; } openView({t: 'journal'}); };
 ACT.zoomImg = (d, el) => el.classList.toggle('zoom');
 
 // ---------- книга: аркуш із главами й зміст ----------

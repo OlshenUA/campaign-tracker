@@ -33,7 +33,7 @@ ACT.editDesc = d => {
       catch (e){ toast(has ? 'Опис уже змінено з іншого пристрою — попроси майстра' : 'Не вдалося зберегти: ' + (e.message || e)); return false; } }}]}); };
 function updateRole(){ const b = $('#roleBadge'); b.textContent = isDM() ? 'майстер' : authorName(); b.classList.toggle('dm', isDM());
   b.title = isDM() ? '' : 'Змінити персонажа'; if (isDM()) b.removeAttribute('data-act'); else b.dataset.act = 'pickChar'; }
-ACT.charSheet = d => openView({t: 'char', id: d.id});
+ACT.charSheet = d => { if (T.view && T.view.t === 'char' && T.view.id === d.id){ closeViewAnimated(); return; } openView({t: 'char', id: d.id}); };
 ACT.pickChar = () => { if (!isDM()) pickChar(false); };
 ACT.playAs = d => setChar(d.id);
 
@@ -116,7 +116,7 @@ function renderNews(){
   el.innerHTML = `<div class="news-body">${n ? `<div class="news-head"><button class="btn small" data-act="newsStep" data-k="1" ${i >= ns.length - 1 ? 'disabled' : ''} title="Попередній випуск">◀</button>
       <div class="news-t"><b>${esc(n.title || 'Газета')}</b><small>${n.day != null ? esc(fmtDay(v, n.day)) : ''}${n.hidden && dmv ? ' · <span class="sec">гравці ще не бачать</span>' : ''}</small></div>
       <button class="btn small" data-act="newsStep" data-k="-1" ${i <= 0 ? 'disabled' : ''} title="Новіший випуск">▶</button>${dmv ? `<button class="btn small" data-act="editNews" data-id="${esc(n.id)}" title="Змінити випуск">✎</button>` : ''}</div>
-    ${n.src ? `<img class="news-img" src="${esc(srcUrl(n.src))}" alt="${esc(n.title || '')}" data-act="imgOpen" data-src="${esc(n.src)}" data-title="${esc((n.title || 'Газета') + (n.day != null ? ' · ' + fmtDay(v, n.day) : ''))}" title="Клік — на весь екран">` : ''}
+    ${n.src ? `<img class="news-img" src="${esc(srcUrl(n.src))}" alt="${esc(n.title || '')}">` : ''}
     ${n.text ? `<div class="md">${md(n.text)}</div>` : ''}` : '<p class="muted">Газет ще немає. Майстер: «+ Випуск».</p>'}
     <div class="news-foot">${ns.length > 1 ? `<span class="muted">випуск ${ns.length - i} з ${ns.length}</span>` : ''}<span class="spacer"></span>${dmv ? '<button class="btn solid small" data-act="newNews">+ Випуск</button>' : ''}</div></div>
     <button class="news-tab ${fresh ? 'fresh' : ''}" data-act="newsToggle" aria-expanded="${!!T.news.open}" title="${T.news.open ? 'Сховати газету' : 'Газета'}">📰 <span>Газета</span> ${T.news.open ? '▴' : '▾'}</button>`; }
@@ -176,7 +176,7 @@ function statusHtml(){
   if (!ch) ch = '<p class="muted" style="text-align:center">Майстер ще нічого не записав.</p>';
   return `<div class="vhead"><div class="vtitle"><small class="vkind">${esc(v.name || '')}</small><h3>Статус загону</h3></div><button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div>
     <div class="vbody book"><nav class="toc" aria-label="Зміст"></nav><article class="page"><header class="page-title"><div class="vkind">${esc(v.name || '')}</div><h1>Статус загону</h1><div class="orn">❦</div></header>${ch}</article></div>`; }
-ACT.statusWin = () => { if (T.view && T.view.t === 'status'){ closeAllViews(); return; } openView({t: 'status'}); };
+ACT.statusWin = () => { if (T.view && T.view.t === 'status'){ closeViewAnimated(); return; } openView({t: 'status'}); };
 ACT.newStatus = d => editStatus(null, d.kind);
 ACT.editStatus = d => editStatus(d.id);
 function editStatus(id, kind){
