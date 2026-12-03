@@ -63,7 +63,7 @@ a{color:var(--accent)}
 .tl-where{font-size:12px;color:var(--muted);max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* ---------- бічна панель ---------- */
-.side{flex:0 0 390px;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);min-height:0;min-width:0}
+.side{flex:0 0 clamp(300px,30vw,400px);display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);min-height:0;min-width:0}
 .tabs{display:flex;flex-wrap:wrap;gap:2px;padding:6px;border-bottom:1px solid var(--line);background:var(--panel)}
 .tabs .btn{flex:1 1 auto;min-height:30px;padding:3px 8px;font-size:13px}
 .tabs .btn.dmtab{color:var(--secret)}
