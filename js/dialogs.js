@@ -151,7 +151,7 @@ ACT.doc = d => openDocViewer(d.id);
 ACT.closeViewer = () => { const v = $('#viewer'); v.hidden = true; v.innerHTML = ''; };
 function editDoc(id, preset){
   const C = T.C, old = id && C.docs.find(x => x.id === id); if (id && !old) return;
-  const d = old ? clone(old) : Object.assign({id: newId('h'), title: '', type: 'text', text: '', file: null, src: '', day: T.day, loc: T.sel && elById(C, T.sel) ? T.sel : null, hidden: true, secret: ''}, preset || {});
+  const d = old ? clone(old) : Object.assign({id: newId('h'), title: '', type: 'text', text: '', file: null, src: '', day: T.day, session: lastSessionId(), loc: T.sel && elById(C, T.sel) ? T.sel : null, hidden: true, secret: ''}, preset || {});
   if (preset && preset.loc === null && T.sel) d.loc = T.sel;
   let img = null; // новий data URL
   const body = `<label class="field"><span>Назва</span><input type="text" id="dTitle" value="${esc(d.title || '')}" placeholder="Напр.: Лист барона Вальда"></label>
@@ -160,7 +160,8 @@ function editDoc(id, preset){
     <label class="field"><span>Файл у репозиторії (необов'язково)</span>${assetInput('dSrc', d.src, 'assets/лист-барона.md або assets/мапа-шахти.jpg')}</label>
     <p class="hint">Поклади файл у теку <code>assets/</code> трекера й запуш. Текст — <code>.md</code> чи <code>.txt</code> (та сама розмітка, що й у журналі), зображення — будь-яке. Прихована роздатка гравцям не показується, але сам файл у публічному репозиторії може відкрити будь-хто, хто знає шлях, — давай таємним файлам неочевидні назви.</p>
     <label class="field"><span id="dTextLbl">Текст роздатки</span><textarea id="dText" rows="9">${esc(d.text || '')}</textarea></label>
-    <div class="row"><div class="field"><span>Коли знайдено</span>${dateInput(C, 'dDay', d.day ?? T.day)}</div><label class="field"><span>Де знайдено</span><select id="dLoc">${locSelectOptions(C, '— не вказано —', d.loc)}</select></label></div>
+    <div class="row"><div class="field"><span>Коли знайдено</span>${dateInput(C, 'dDay', d.day ?? T.day)}</div><label class="field"><span>Сесія</span><select id="dSes"><option value="">— без сесії —</option>${C.sessions.slice().sort((a, b) => (+b.n || 0) - (+a.n || 0)).map(s => `<option value="${s.id}" ${s.id === d.session ? 'selected' : ''}>№${esc(s.n)}${s.title ? ' · ' + esc(s.title) : ''}</option>`).join('')}<option value="__new">+ нова сесія №${nextSessionN()}</option></select></label></div>
+    <label class="field"><span>Де знайдено</span><select id="dLoc">${locSelectOptions(C, '— не вказано —', d.loc)}</select></label>
     <label class="field secret"><span>Таємне — лише майстер</span><textarea id="dSecret" rows="2">${esc(d.secret || '')}</textarea></label>
     <label class="check"><input type="checkbox" id="dFound" ${d.hidden ? '' : 'checked'}> Гравці вже знайшли — показати їм</label>`;
   openDialog({title: old ? 'Роздатка' : 'Нова роздатка', body, wide: true,
@@ -172,11 +173,12 @@ function editDoc(id, preset){
         const src = val(dlg, '#dSrc').trim().replace(/^\/+/, '');
         if (type === 'image' && !img && !d.file && !src){ toast('Вибери зображення або вкажи файл'); return false; }
         Object.assign(d, {type, title: val(dlg, '#dTitle').trim(), text: val(dlg, '#dText').trim(), day, loc: val(dlg, '#dLoc') || null, secret: val(dlg, '#dSecret').trim(), hidden: !checked(dlg, '#dFound'), src});
+        let sv = val(dlg, '#dSes'); if (sv === '__new'){ const s = {id: newId('n'), n: nextSessionN(), title: '', real: todayISO()}; C.sessions.push(s); sv = s.id; } d.session = sv || null;
         if (!d.title){ toast('Дай роздатці назву'); return false; }
         if (type === 'image' && img && !src){ const fid = await putFile(img); if (d.file && d.file !== fid) dropFile(d.file); d.file = fid; }
         if ((type === 'text' || src) && d.file){ dropFile(d.file); d.file = null; }
         if (src) delete _srcText[srcUrl(src)];
-        tidy(d); if (!d.file) delete d.file; if (!d.src) delete d.src; if (!d.hidden) delete d.hidden;
+        tidy(d); if (!d.file) delete d.file; if (!d.src) delete d.src; if (!d.session) delete d.session; if (!d.hidden) delete d.hidden;
         if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, d); } else C.docs.push(d); changed(); }}],
     onMount(dlg){ mountAssets(dlg.el); const prev = $('#dPrev', dlg.el); const sync = () => { const im = ($('input[name=dType]:checked', dlg.el) || {}).value === 'image'; $('#dImgBox', dlg.el).hidden = !im; const hasSrc = !!$('#dSrc', dlg.el).value.trim();
         $('#dTextLbl', dlg.el).textContent = im ? 'Підпис або транскрипція (необов\'язково)' : hasSrc ? 'Текст (не потрібен: береться з файлу)' : 'Текст роздатки'; };
@@ -188,7 +190,7 @@ function editDoc(id, preset){
 async function openDocViewer(id){
   const v = V(), d = docOf(v, id); if (!d) return; const dmv = dmView(), el = $('#viewer');
   const refs = (v.entries || []).filter(en => (en.docs || []).includes(id)).sort(byDay);
-  const meta = [d.day != null ? fmtDay(v, d.day) : '', d.loc && elById(v, d.loc) ? elName(v, d.loc) : ''].filter(Boolean).join(' · ');
+  const meta = [d.day != null ? fmtDay(v, d.day) : '', sessionOf(v, d.session) ? 'сесія ' + sessionOf(v, d.session).n : '', d.loc && elById(v, d.loc) ? elName(v, d.loc) : ''].filter(Boolean).join(' · ');
   const foot = `<div class="vfoot">${d.loc && elById(v, d.loc) ? `<div class="chips">${locChip(v, d.loc)}</div>` : ''}${refs.length ? `<p class="muted">Згадується в журналі:</p>${refs.map(en => entryHtml(v, en)).join('')}` : ''}${dmv && d.secret ? `<div class="secret md">${md(d.secret)}</div>` : ''}${dmv && d.hidden ? '<p class="sec">Гравці цю роздатку ще не бачать.</p>' : ''}</div>`;
   el.innerHTML = `<div class="vhead"><h3>${esc(d.title || 'Без назви')}</h3><span class="vmeta">${esc(meta)}</span>${dmv ? `<button class="btn solid small" data-act="editDoc" data-id="${d.id}">✎ Змінити</button>` : ''}<button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div>
     <div class="vbody" id="vBody">${d.type === 'image' || d.src ? '<p class="muted">Завантаження…</p>' : `<div style="width:100%;max-width:720px"><div class="letter md">${md(d.text) || '<p><i>порожньо</i></p>'}</div>${foot}</div>`}</div>`;

@@ -56,9 +56,9 @@ function locCard(id){
   if (dmv && L.secret) h += `<div class="secret md">${md(L.secret)}</div>`;
   const days = locDays(v, id), sum = locSummary(v, id);
   if (days.length) h += `<h4>Коли тут бували</h4>${dayChips(v, days)}`;
-  if (sum) h += `<p class="muted popsum">${esc(sum)}</p>`;
-  else if (!L.text && !L.more && !dmv) h += '<p class="muted">Поки що про це місце нічого не відомо.</p>';
-  h += `<div class="popfoot"><button class="btn primary small" data-act="dossier" data-id="${esc(id)}">📜 Досьє</button><button class="btn solid small" data-act="newNote" data-loc="${esc(id)}">+ Нотатка</button><button class="btn solid small" data-act="journalWin">📖 Журнал</button></div>`;
+  if (dmv && sum) h += `<p class="muted popsum">${esc(sum)}</p>`;
+  if (!L.text && !days.length && !dmv) h += '<p class="muted">Поки що про це місце нічого не відомо.</p>';
+  h += `<div class="popfoot"><button class="btn primary small" data-act="dossier" data-id="${esc(id)}">📜 Досьє</button>${dmv ? `<button class="btn solid small" data-act="newNote" data-loc="${esc(id)}">+ Нотатка</button><button class="btn solid small" data-act="journalWin">📖 Журнал</button>` : ''}</div>`;
   return h; }
 function renderPop(){ const pop = $('#pop'); if (!T.sel || !elById(V(), T.sel)){ pop.hidden = true; if (T.sel && !elById(V(), T.sel)) T.sel = null; return; }
   const st = pop.scrollTop; pop.innerHTML = locCard(T.sel); pop.hidden = false; pop.scrollTop = st; mvPlacePop(); }
@@ -101,7 +101,7 @@ function tabDocs(){
   return h + docGrid(v, ds); }
 function docGrid(v, ds){ const dmv = dmView();
   return '<div class="docs">' + ds.map(d => `<button class="doc ${d.hidden ? 'hid' : ''}" data-act="doc" data-id="${d.id}"><div class="thumb" ${d.type === 'image' ? `data-thumb="${d.id}"` : ''}>${d.type === 'image' ? '' : esc(String(d.text || (d.src ? '📄 ' + d.src : '')).slice(0, 140))}</div>
-    <b>${esc(d.title || 'Без назви')}</b><small>${d.day != null ? esc(fmtDay(v, d.day, true)) : ''}${d.loc && elById(v, d.loc) ? ' · ' + esc(elName(v, d.loc)) : ''}${d.hidden && dmv ? ' · <span class="sec">не знайдено</span>' : ''}</small></button>`).join('') + '</div>'; }
+    <b>${esc(d.title || 'Без назви')}</b><small>${d.day != null ? esc(fmtDay(v, d.day, true)) : ''}${sessionOf(v, d.session) ? ' · с. ' + esc(sessionOf(v, d.session).n) : ''}${d.loc && elById(v, d.loc) ? ' · ' + esc(elName(v, d.loc)) : ''}${d.hidden && dmv ? ' · <span class="sec">не знайдено</span>' : ''}</small></button>`).join('') + '</div>'; }
 function mountDocs(b){ const v = V(); $$('[data-thumb]', b).forEach(el => { const d = docOf(v, el.dataset.thumb); if (d) docImage(d).then(u => { if (u) el.style.backgroundImage = `url("${u}")`; }); }); }
 
 // ---------- нотатки ----------
