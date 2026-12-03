@@ -82,15 +82,17 @@ function editSession(id){
 
 // ---------- персонажі й загони ----------
 ACT.editChar = d => {
-  const C = T.C, old = d.id && C.chars.find(c => c.id === d.id); const c = old ? clone(old) : {id: newId('c'), name: '', player: '', color: PARTY_COLORS[C.chars.length % PARTY_COLORS.length], text: '', hidden: false};
-  openDialog({title: old ? c.name : 'Новий персонаж', body: `<div class="row"><label class="field"><span>Ім'я персонажа</span><input type="text" id="cN" value="${esc(c.name)}"></label><label class="field"><span>Гравець</span><input type="text" id="cP" value="${esc(c.player || '')}"></label><label class="field" style="flex:0 0 60px"><span>Колір</span><input type="color" id="cC" value="${esc(c.color || '#8a1c1c')}"></label></div>
-    <label class="field"><span>Коротко (раса, клас, примітки)</span><textarea id="cT" rows="3">${esc(c.text || '')}</textarea></label>
+  const C = T.C, old = d.id && C.chars.find(c => c.id === d.id); const c = old ? clone(old) : {id: newId('c'), name: '', player: '', color: PARTY_COLORS[C.chars.length % PARTY_COLORS.length], text: '', img: '', hidden: false};
+  openDialog({title: old ? c.name : 'Новий персонаж', wide: true, onMount(dlg){ bindPreview(dlg, '#cImg', '#cPrev'); }, body: `<div class="row"><label class="field"><span>Ім'я персонажа</span><input type="text" id="cN" value="${esc(c.name)}"></label><label class="field"><span>Гравець</span><input type="text" id="cP" value="${esc(c.player || '')}"></label><label class="field" style="flex:0 0 60px"><span>Колір</span><input type="color" id="cC" value="${esc(c.color || '#8a1c1c')}"></label></div>
+    <label class="field"><span>Портрет (необов'язково) — файл з assets/</span>${assetInput('cImg', c.img, 'assets/портрет.jpg', 'img')}</label><img class="imgprev" id="cPrev" alt="" ${c.img ? `src="${esc(srcUrl(c.img))}"` : 'hidden'}>
+    <label class="field"><span>Коротко (раса, клас, примітки) — видно всім</span><textarea id="cT" rows="3">${esc(c.text || '')}</textarea></label>
     <label class="field secret"><span>Таємне — лише майстер</span><textarea id="cS" rows="2">${esc(c.secret || '')}</textarea></label>
     <label class="check"><input type="checkbox" id="cH" ${c.hidden ? 'checked' : ''}> Приховати від гравців</label>`,
     buttons: [old && {label: 'Видалити', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити персонажа «' + c.name + '»? З записів журналу його теж буде прибрано.', 'Видалити', true))) return false;
-        C.chars = C.chars.filter(x => x.id !== c.id); for (const e of C.entries) e.chars = (e.chars || []).filter(x => x !== c.id); changed(); }},
+        C.chars = C.chars.filter(x => x.id !== c.id); for (const e of C.entries) e.chars = (e.chars || []).filter(x => x !== c.id);
+        for (const o of C.status.concat(C.lore)) for (const f of ['who', 'to']) if (Array.isArray(o[f])){ o[f] = o[f].filter(x => x !== c.id); if (!o[f].length) delete o[f]; } changed(); }},
       {label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => { const name = val(dlg, '#cN').trim(); if (!name){ toast('Вкажи ім\'я'); return false; }
-        Object.assign(c, {name, player: val(dlg, '#cP').trim(), color: val(dlg, '#cC'), text: val(dlg, '#cT').trim(), secret: val(dlg, '#cS').trim(), hidden: checked(dlg, '#cH')}); tidy(c); if (!c.hidden) delete c.hidden; if (!c.player) delete c.player;
+        Object.assign(c, {name, player: val(dlg, '#cP').trim(), color: val(dlg, '#cC'), img: cleanSrc(val(dlg, '#cImg')), text: val(dlg, '#cT').trim(), secret: val(dlg, '#cS').trim(), hidden: checked(dlg, '#cH')}); tidy(c); if (!c.hidden) delete c.hidden; if (!c.player) delete c.player; if (!c.img) delete c.img;
         if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, c); } else C.chars.push(c); changed(); }}]}); };
 ACT.editParty = d => {
   const C = T.C, old = d.id && C.parties.find(p => p.id === d.id); const p = old ? clone(old) : {id: newId('g'), name: 'Загін ' + (C.parties.length + 1), color: PARTY_COLORS[C.parties.length % PARTY_COLORS.length]};
@@ -147,8 +149,6 @@ function editLoc(id, isNew){
 // ---------- роздатки ----------
 ACT.newDoc = d => editDoc(null, {type: d.type || 'text', loc: d.loc || null});
 ACT.editDoc = d => { ACT.closeViewer(); editDoc(d.id); };
-ACT.doc = d => openDocViewer(d.id);
-ACT.closeViewer = () => { const v = $('#viewer'); v.hidden = true; v.innerHTML = ''; };
 function editDoc(id, preset){
   const C = T.C, old = id && C.docs.find(x => x.id === id); if (id && !old) return;
   const d = old ? clone(old) : Object.assign({id: newId('h'), title: '', type: 'text', text: '', file: null, src: '', day: T.day, session: lastSessionId(), loc: T.sel && elById(C, T.sel) ? T.sel : null, hidden: true, secret: ''}, preset || {});
@@ -188,7 +188,7 @@ function editDoc(id, preset){
       if (d.src && d.type === 'image'){ prev.src = srcUrl(d.src); prev.hidden = false; } else if (d.file) getFile(d.file).then(u => { if (u && !img){ prev.src = u; prev.hidden = false; } });
       $('#dPick', dlg.el).addEventListener('click', async () => { const f = await pickFile('image/*'); if (!f) return; try { img = await compressImage(f); prev.src = img; prev.hidden = false; $('#dSrc', dlg.el).value = ''; if (!$('#dTitle', dlg.el).value) $('#dTitle', dlg.el).value = f.name.replace(/\.[^.]+$/, ''); } catch (e){ toast(e.message); } }); } }); }
 async function openDocViewer(id){
-  const v = V(), d = docOf(v, id); if (!d) return; const dmv = dmView(), el = $('#viewer');
+  const v = V(), d = docOf(v, id); if (!d) return; const dmv = dmView(), el = $('#viewer'); el.className = 'viewer doc';
   const refs = (v.entries || []).filter(en => (en.docs || []).includes(id)).sort(byDay);
   const meta = [d.day != null ? fmtDay(v, d.day) : '', sessionOf(v, d.session) ? 'сесія ' + sessionOf(v, d.session).n : '', d.loc && elById(v, d.loc) ? elName(v, d.loc) : ''].filter(Boolean).join(' · ');
   const foot = `<div class="vfoot">${d.loc && elById(v, d.loc) ? `<div class="chips">${locChip(v, d.loc)}</div>` : ''}${refs.length ? `<p class="muted">Згадується в журналі:</p>${refs.map(en => entryHtml(v, en)).join('')}` : ''}${dmv && d.secret ? `<div class="secret md">${md(d.secret)}</div>` : ''}${dmv && d.hidden ? '<p class="sec">Гравці цю роздатку ще не бачать.</p>' : ''}</div>`;
@@ -202,7 +202,7 @@ async function openDocViewer(id){
     const im = $('#vImg', b); if (im) im.addEventListener('click', () => b.classList.toggle('zoom')); b.classList.add('img'); } }
 
 // ---------- нотатки ----------
-ACT.newNote = d => editNote(null, false, {loc: d.loc || T.sel || null});
+ACT.newNote = d => editNote(null, false, d.free ? {loc: null, day: null} : {loc: d.loc || T.sel || null});
 ACT.editNote = d => editNote(d.id, !!d.priv);
 ACT.delNote = async d => { if (!(await confirmDialog('Видалити нотатку?', 'Видалити', true))) return; const p = d.priv ? `mine/${store.uid}/${d.id}` : `notes/${d.id}`;
   try { await store.remove(roomPath(T.room, p)); } catch (e){ toast('Не вдалося видалити: ' + e.message); } };
@@ -210,15 +210,17 @@ function editNote(id, priv, preset){
   const v = V(), src = priv ? T.mine : T.notes, old = id && src[id]; if (id && !old) return;
   const n = old ? Object.assign({}, old) : Object.assign({text: '', loc: null, day: T.day}, preset || {});
   const body = `<label class="field"><span>Нотатка</span><textarea id="nT" rows="6" placeholder="Підозри, плани, кого розпитати, що купити…">${esc(n.text)}</textarea></label>
-    <label class="field"><span>Місце</span><select id="nL">${locSelectOptions(v, '— без місця —', n.loc)}</select></label>
+    <label class="field"><span>Місце (необов'язково)</span><select id="nL">${locSelectOptions(v, '— без місця —', n.loc)}</select></label>
     <label class="check"><input type="checkbox" id="nDo" ${n.day != null ? 'checked' : ''}> Прив'язати до дати в грі</label><div class="field" id="nDayBox">${dateInput(v, 'nD', n.day ?? T.day)}</div>
     <label class="check"><input type="checkbox" id="nP" ${priv ? 'checked' : ''}> Лише для мене (інші не побачать)</label>`;
-  openDialog({title: old ? 'Нотатка' : 'Нова нотатка', body,
+  const who = old ? (charOf(v, old.char) || {}).name || old.author : authorName();
+  openDialog({title: (old ? 'Нотатка' : 'Нова нотатка') + (who ? ' · ' + who : ''), body,
     buttons: [{label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: async dlg => {
       const text = val(dlg, '#nT').trim(); if (!text){ toast('Нотатка порожня'); return false; }
       const toPriv = checked(dlg, '#nP'), nid = id || newId('m');
-      const rec = {uid: store.uid, author: isDM() ? 'Майстер' : T.name, text, loc: val(dlg, '#nL') || null, day: checked(dlg, '#nDo') ? readDateInput(v, 'nD', dlg.el) : null, created: (old && old.created) || Date.now(), updated: Date.now()};
-      for (const k of ['loc', 'day']) if (rec[k] == null) delete rec[k];
+      const ch = old ? old.char : !isDM() ? T.charId : null, c = ch && charOf(v, ch);
+      const rec = {uid: store.uid, author: c ? c.name : old ? old.author : authorName(), char: ch || null, text, loc: val(dlg, '#nL') || null, day: checked(dlg, '#nDo') ? readDateInput(v, 'nD', dlg.el) : null, created: (old && old.created) || Date.now(), updated: Date.now()};
+      for (const k of ['loc', 'day', 'char']) if (rec[k] == null) delete rec[k];
       const R = roomPath(T.room), up = {};
       up[`${R}/${toPriv ? 'mine/' + store.uid : 'notes'}/${nid}`] = rec; if (old && priv !== toPriv) up[`${R}/${priv ? 'mine/' + store.uid : 'notes'}/${nid}`] = null;
       try { await store.update(up); } catch (e){ toast('Не вдалося зберегти: ' + e.message); return false; } }}],
@@ -320,9 +322,11 @@ ACT.importBackup = async () => { const f = await pickFile('.json,application/jso
 // ---------- підказки ----------
 ACT.help = () => alertDialog('Як користуватися', `
   <h4 class="hint">Усім</h4><ul class="md" style="padding-left:1.2em">
-  <li>Клік по місцю на мапі — віконце: що там відбувалося, хто там був, знахідки, нотатки.</li>
-  <li>Таймлайн унизу: перемикай дату (◀ ▶ — день, ⏮ ⏭ — подія) і дивись, де тоді був загін і яким шляхом ішов. Клавіші ← → (з Shift — до події).</li>
-  <li>Нотатки може писати кожен; «лише для мене» не бачить ніхто інший.</li>
+  <li>Клік по місцю на мапі — віконце з коротким описом і датами, «📜 Досьє» — усе про місце.</li>
+  <li>Таймлайн ліворуч згори: перемикай дату (◀ ▶ — день, ⏮ ⏭ — подія) і дивись, де тоді був загін. Клавіші ← → (з Shift — до події).</li>
+  <li>Під ним — персонажі. Клік — аркуш персонажа: його нотатки, а на своєму ще «Швидкі нотатки», які бачиш лише ти. Свого персонажа змінюєш кліком по імені вгорі.</li>
+  <li>«📖 Журнал» унизу: Хроніка (усе за сесіями чи днями), Знання від майстра, Роздатки. «Статус» праворуч — стосунки, проблеми, регіони й переваги загону. Газета виїжджає зі стрілки згори.</li>
+  <li>Нотатки може писати кожен, вони підписані персонажем; «лише для мене» не бачить ніхто інший.</li>
   <li>Мапу тягни мишкою чи пальцем, масштаб — колесо або два пальці.</li></ul>
   ${isDM() ? `<h4 class="hint">Майстру</h4><ul class="md" style="padding-left:1.2em">
   <li>Око у віконці місця або вкладка «Видимість» — сховати від гравців чи показати. Приховане на твоїй мапі заштриховане фіолетовим. Клавіша H — сховати/показати вибране.</li>
@@ -330,4 +334,5 @@ ACT.help = () => alertDialog('Як користуватися', `
   <li>Записи журналу прив'язуються до місць, дат, сесій і персонажів. Поле «Таємне» гравці не бачать ніколи.</li>
   <li>Маршрут: вкладка «Загін» → «Маршрут на мапі», або «⚑ Загін тут» у віконці місця. Точка ставиться на дату з таймлайну.</li>
   <li>Мапа малюється в редакторі; «Оновити мапу» у вкладці «Кампанія» зберігає всі прив'язки.</li>
+  <li>Знання (вкладка журналу), випуски газети й статус загону додаєш кнопками «+» прямо у відповідних вікнах; зображення — файли з <code>assets/</code>.</li>
   <li>Усе зберігається само. Резервна копія — у вкладці «Кампанія».</li></ul>` : ''}`);

@@ -1,0 +1,212 @@
+"use strict";
+// Елементи поверх мапи (HUD) і їхні вікна:
+//  • ліворуч — таймлайн (app.js) і персонажі; клік по персонажу — його аркуш (T.view {t:'char', id}): нотатки, швидкі нотатки, статус;
+//  • згори — газета, що виїжджає (C.news); знизу — «Журнал»; праворуч — «Статус» (C.status, вікно {t:'status'});
+//  • Знання (C.lore) — вкладка журналу; редактор тут.
+// Гравець при вході вибирає персонажа (T.charId, зберігається в сесії); його нотатки підписані цим персонажем (поле char).
+// Кому відкрито знання (lore.to) — фільтр на боці гравця, не захист: персонажа вибирають без пароля.
+
+// ---------- персонажі ----------
+const myChar = () => !isDM() && T.charId ? charOf(V(), T.charId) : null;
+function authorName(){ if (isDM()) return 'Майстер'; const c = myChar(); return c ? c.name : (T.name || 'Гравець'); }
+function charFace(c, cls){ const col = esc(c.color || '#8a6a3a');
+  return c.img ? `<img class="face ${cls || ''}" src="${esc(srcUrl(c.img))}" alt="" style="border-color:${col}" loading="lazy">`
+    : `<span class="face ${cls || ''}" style="border-color:${col};background:${col}26">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</span>`; }
+function renderHud(){ $('#app').classList.toggle('player', !dmView()); renderChars(); renderNews(); updateRole(); }
+function renderChars(){
+  const v = V(), dmv = dmView(), cs = v.chars || [];
+  $('#chars').innerHTML = cs.map(c => `<button class="charbtn ${c.id === T.charId && !isDM() ? 'me' : ''} ${c.hidden && dmv ? 'hid' : ''}" data-act="charSheet" data-id="${esc(c.id)}" title="${esc(c.name + (c.player ? ' · ' + c.player : ''))}">${charFace(c)}<span class="cb-t"><b>${esc(c.name)}</b>${c.player ? `<small>${esc(c.player)}</small>` : ''}</span></button>`).join('')
+    + (dmv ? '<button class="charbtn add" data-act="editChar" title="Новий персонаж"><span class="face">+</span></button>' : ''); }
+function updateRole(){ const b = $('#roleBadge'); b.textContent = isDM() ? 'майстер' : authorName(); b.classList.toggle('dm', isDM());
+  b.title = isDM() ? '' : 'Змінити персонажа'; if (isDM()) b.removeAttribute('data-act'); else b.dataset.act = 'pickChar'; }
+ACT.charSheet = d => openView({t: 'char', id: d.id});
+ACT.pickChar = () => { if (!isDM()) pickChar(false); };
+ACT.playAs = d => setChar(d.id);
+
+// Вибір персонажа гравцем (при вході, якщо ще не вибрано, і кліком по своєму імені вгорі).
+function pickChar(first){
+  const cs = V().chars || [];
+  openDialog({title: first ? 'Хто ти в цій кампанії?' : 'Твій персонаж', noFocus: !!cs.length,
+    body: `${cs.length ? `<p class="hint">Вибери свого персонажа — твої нотатки будуть підписані його ім'ям.</p><div class="charpick">${cs.map(c => `<button type="button" class="charpick-i ${c.id === T.charId ? 'on' : ''}" data-c="${esc(c.id)}">${charFace(c, 'lg')}<b>${esc(c.name)}</b>${c.player ? `<small>${esc(c.player)}</small>` : ''}</button>`).join('')}</div>` : '<p class="hint">Майстер ще не додав персонажів.</p>'}
+      <label class="field"><span>${cs.length ? 'Або без персонажа — підписуватися як' : 'Як тебе підписувати в нотатках'}</span><input type="text" id="pcName" maxlength="40" value="${esc(T.charId ? '' : (T.name || lsGet('name') || ''))}" placeholder="Ім'я"></label>`,
+    buttons: [{label: cs.length ? 'Без персонажа' : 'Готово', primary: !cs.length, onClick: dlg => { const n = val(dlg, '#pcName').trim(); if (!n){ toast('Вибери персонажа або впиши ім\'я'); return false; } setChar(null, n); }}],
+    onMount(dlg){ dlg.el.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; setChar(b.dataset.c); dlg.close(); }); } }); }
+function setChar(id, name){
+  const c = id ? charOf(V(), id) : null; T.charId = c ? c.id : null;
+  if (c) T.name = c.name; else if (name){ T.name = name; lsSet('name', name); }
+  saveSession(); writeMember(); refresh(); }
+function writeMember(){ if (!T.room) return; store.set(roomPath(T.room, 'members/' + store.uid), Object.assign({name: authorName(), role: T.role, seen: Date.now()}, T.charId ? {char: T.charId} : {})).catch(() => {}); }
+
+// ---------- аркуш персонажа ----------
+const quickKey = id => 'q_' + id;
+function quickText(id){ return T.quick[id] ?? ((T.mine || {})[quickKey(id)] || {}).text ?? ''; }
+function charSheetHtml(id){
+  const v = V(), c = charOf(v, id); if (!c) return null; const dmv = dmView(), me = !isDM() && T.charId === id;
+  const ns = allNotes().filter(n => n.char === id).sort((a, b) => (b.created || 0) - (a.created || 0));
+  const st = (v.status || []).filter(s => (s.who || []).includes(id)), lore = loreFor(v).filter(l => (l.to || []).includes(id));
+  let ch = '';
+  if (me) ch += chapter('quick', 'Швидкі нотатки', `<textarea id="quickT" class="quick" rows="8" placeholder="Що завгодно: імена, підозри, борги, список покупок…">${esc(quickText(id))}</textarea><p class="muted qs" id="quickS">Зберігається само. Бачиш лише ти, на цьому пристрої.</p>`);
+  ch += chapter('notes', 'Нотатки', ns.map(n => noteHtml(v, n, {noAuthor: true})).join('') || `<p class="muted">${me ? 'Ще немає. Нотатку можна прив\'язати до місця чи дати — або ні.' : 'Цей персонаж ще нічого не записав.'}</p>`,
+    {tools: me ? ' <button class="btn solid small" data-act="newNote" data-free="1">+ Нотатка</button>' : ''});
+  if (st.length) ch += chapter('status', 'Статус', st.map(s => statusItemHtml(v, s)).join(''));
+  if (lore.length) ch += chapter('lore', 'Знання', `<div class="chips">${lore.map(l => `<button class="chip" data-act="loreOpen" data-id="${esc(l.id)}">📜 ${esc(l.title || 'Без назви')}</button>`).join('')}</div>`);
+  if (dmv && c.secret) ch += chapter('secret', 'Таємне', `<div class="secret md">${md(c.secret)}</div>`);
+  return `<div class="vhead"><div class="vtitle"><small class="vkind">Персонаж</small><h3>${esc(c.name)}</h3></div>
+    ${dmv ? `<button class="btn solid small" data-act="editChar" data-id="${esc(id)}">✎ Персонаж</button>` : ''}${!isDM() && !me ? `<button class="btn solid small" data-act="playAs" data-id="${esc(id)}" title="Підписувати мої нотатки цим персонажем">🎭 Це мій персонаж</button>` : ''}
+    <button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div>
+  <div class="vbody book"><nav class="toc" aria-label="Зміст"></nav><article class="page">
+    <header class="page-title"><div class="vkind">${esc(c.player ? 'гравець: ' + c.player : 'персонаж')}${c.hidden && dmv ? ' · <span class="sec">приховано від гравців</span>' : ''}${me ? ' · <b>це ти</b>' : ''}</div>
+      ${c.img ? `<img class="portrait" src="${esc(srcUrl(c.img))}" alt="${esc(c.name)}" data-act="imgOpen" data-src="${esc(c.img)}" data-title="${esc(c.name)}" title="Клік — збільшити" style="border-color:${esc(c.color || '#8a6a3a')}">` : ''}
+      <h1>${esc(c.name)}</h1>${c.text ? `<div class="lead md">${md(c.text)}</div>` : ''}<div class="orn">❦</div></header>
+    ${ch}</article></div>`; }
+let quickTimer = null;
+function mountCharSheet(el){ const t = $('#quickT', el); if (!t) return; const id = T.view.id;
+  t.addEventListener('input', () => { T.quick[id] = t.value; $('#quickS', el).textContent = 'Зберігаю…'; clearTimeout(quickTimer); quickTimer = setTimeout(() => saveQuick(id), 700); });
+  t.addEventListener('blur', () => { if (quickTimer){ clearTimeout(quickTimer); saveQuick(id); } }); }
+async function saveQuick(id){ quickTimer = null; const text = (T.quick[id] ?? '').trim(), p = roomPath(T.room, `mine/${store.uid}/${quickKey(id)}`);
+  try { if (text) await store.set(p, {uid: store.uid, quick: true, char: id, text: T.quick[id], updated: Date.now()}); else await store.remove(p);
+    const s = $('#quickS'); if (s) s.textContent = 'Збережено. Бачиш лише ти, на цьому пристрої.'; }
+  catch (e){ toast('Не вдалося зберегти: ' + (e.message || e)); } }
+
+// ---------- зображення на весь екран (портрет, газета, статус) ----------
+ACT.imgOpen = d => openImage(d.src, d.title);
+function openImage(src, title){
+  if (T.news.open){ T.news.open = false; renderNews(); }
+  const back = T.view && T.view.t !== 'doc' && T.view.t !== 'img' ? T.view : T.view && T.view.back; T.view = {t: 'img', back};
+  const el = $('#viewer'); el.className = 'viewer doc'; el.dataset.view = '';
+  el.innerHTML = `<div class="vhead"><h3>${esc(title || '')}</h3><button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div><div class="vbody img"><div class="vimgwrap"><img src="${esc(srcUrl(src))}" alt="${esc(title || '')}" id="vImg" title="Клік — збільшити"></div></div>`;
+  el.hidden = false; const b = $('.vbody', el); $('#vImg', el).addEventListener('click', () => b.classList.toggle('zoom')); }
+// Поле «файл з assets/» з прев'ю зображення в діалозі.
+function bindPreview(dlg, inSel, prevSel){ mountAssets(dlg.el); const i = $(inSel, dlg.el), p = $(prevSel, dlg.el); if (!i || !p) return;
+  const up = () => { const s = i.value.trim(); p.hidden = !s || !(IMG_RE.test(s) || /^https?:/i.test(s)); if (!p.hidden) p.src = srcUrl(s); };
+  i.addEventListener('change', up); i.addEventListener('input', up); }
+const cleanSrc = s => String(s || '').trim().replace(/^\/+/, '');
+function whoChecks(C, sel, attr){ return C.chars.length ? `<div class="checks">${C.chars.map(c => `<label class="check"><input type="checkbox" value="${esc(c.id)}" ${(sel || []).includes(c.id) ? 'checked' : ''} ${attr}><span class="swatch" style="background:${esc(c.color)}"></span>${esc(c.name)}</label>`).join('')}</div>` : '<p class="hint" style="margin:0">Персонажів ще немає.</p>'; }
+
+// ---------- газета ----------
+function newsList(v){ return (v.news || []).slice().sort((a, b) => (b.day ?? -1e9) - (a.day ?? -1e9)); }
+function renderNews(){
+  const v = V(), ns = newsList(v), dmv = dmView(), el = $('#news'); el.hidden = !ns.length && !dmv; if (el.hidden) return;
+  const n = ns.find(x => x.id === T.news.at) || ns[0]; T.news.at = n ? n.id : null; const i = n ? ns.indexOf(n) : -1;
+  const fresh = !isDM() && ns[0] && ns[0].id !== lsGet('news-seen:' + T.room);
+  el.classList.toggle('open', !!T.news.open);
+  el.innerHTML = `<div class="news-body">${n ? `<div class="news-head"><button class="btn small" data-act="newsStep" data-k="1" ${i >= ns.length - 1 ? 'disabled' : ''} title="Попередній випуск">◀</button>
+      <div class="news-t"><b>${esc(n.title || 'Газета')}</b><small>${n.day != null ? esc(fmtDay(v, n.day)) : ''}${n.hidden && dmv ? ' · <span class="sec">гравці ще не бачать</span>' : ''}</small></div>
+      <button class="btn small" data-act="newsStep" data-k="-1" ${i <= 0 ? 'disabled' : ''} title="Новіший випуск">▶</button>${dmv ? `<button class="btn small" data-act="editNews" data-id="${esc(n.id)}" title="Змінити випуск">✎</button>` : ''}</div>
+    ${n.src ? `<img class="news-img" src="${esc(srcUrl(n.src))}" alt="${esc(n.title || '')}" data-act="imgOpen" data-src="${esc(n.src)}" data-title="${esc((n.title || 'Газета') + (n.day != null ? ' · ' + fmtDay(v, n.day) : ''))}" title="Клік — на весь екран">` : ''}
+    ${n.text ? `<div class="md">${md(n.text)}</div>` : ''}` : '<p class="muted">Газет ще немає. Майстер: «+ Випуск».</p>'}
+    <div class="news-foot">${ns.length > 1 ? `<span class="muted">випуск ${ns.length - i} з ${ns.length}</span>` : ''}<span class="spacer"></span>${dmv ? '<button class="btn solid small" data-act="newNews">+ Випуск</button>' : ''}</div></div>
+    <button class="news-tab ${fresh ? 'fresh' : ''}" data-act="newsToggle" aria-expanded="${!!T.news.open}" title="${T.news.open ? 'Сховати газету' : 'Газета'}">📰 <span>Газета</span> ${T.news.open ? '▴' : '▾'}</button>`; }
+ACT.newsToggle = () => { T.news.open = !T.news.open; if (T.news.open){ const ns = newsList(V()); if (ns[0]) lsSet('news-seen:' + T.room, ns[0].id); } renderNews(); };
+ACT.newsStep = d => { const ns = newsList(V()), j = ns.findIndex(x => x.id === T.news.at) + (+d.k); if (ns[j]){ T.news.at = ns[j].id; renderNews(); } };
+ACT.newsOpen = d => { T.news.at = d.id; if (!T.news.open) ACT.newsToggle(); else renderNews(); };
+ACT.newNews = () => editNews(null);
+ACT.editNews = d => editNews(d.id);
+function editNews(id){
+  const C = T.C, old = id && C.news.find(x => x.id === id); if (id && !old) return;
+  const n = old ? clone(old) : {id: newId('w'), title: (newsList(C)[0] || {}).title || '', day: T.day, src: '', text: '', hidden: false};
+  const names = [...new Set(C.news.map(x => x.title).filter(Boolean))];
+  openDialog({title: old ? 'Випуск газети' : 'Новий випуск газети', wide: true,
+    body: `<div class="row"><label class="field"><span>Назва газети</span><input type="text" id="nwT" list="nwTl" value="${esc(n.title)}" placeholder="Напр.: Крайтренський вісник"><datalist id="nwTl">${names.map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
+        <div class="field"><span>Дата випуску в грі</span>${dateInput(C, 'nwD', n.day ?? T.day)}</div></div>
+      <label class="field"><span>Зображення газети — файл з assets/</span>${assetInput('nwImg', n.src, 'assets/вісник-66-01.jpg', 'img')}</label><img class="imgprev" id="nwPrev" alt="" ${n.src ? `src="${esc(srcUrl(n.src))}"` : 'hidden'}>
+      <label class="field"><span>Текст (необов'язково): головні новини, транскрипція</span><textarea id="nwX" rows="5">${esc(n.text || '')}</textarea></label>
+      <label class="check"><input type="checkbox" id="nwV" ${n.hidden ? '' : 'checked'}> Вийшла — показати гравцям</label>
+      <p class="hint">Випуск з'являється в газеті згори мапи і в хроніці журналу на свою дату.</p>`,
+    buttons: [old && {label: 'Видалити', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити цей випуск газети?', 'Видалити', true))) return false; C.news = C.news.filter(x => x.id !== id); changed(); }},
+      {label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => {
+        const day = readDateInput(C, 'nwD', dlg.el); if (day == null){ toast('Перевір дату'); return false; }
+        Object.assign(n, {title: val(dlg, '#nwT').trim(), day, src: cleanSrc(val(dlg, '#nwImg')), text: val(dlg, '#nwX').trim(), hidden: !checked(dlg, '#nwV')});
+        if (!n.title){ toast('Як називається газета?'); return false; } if (!n.src && !n.text){ toast('Додай зображення або текст'); return false; }
+        tidy(n); if (!n.src) delete n.src; if (!n.hidden) delete n.hidden;
+        if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, n); } else C.news.push(n); T.news.at = n.id; changed(); }}],
+    onMount(dlg){ bindPreview(dlg, '#nwImg', '#nwPrev'); } }); }
+
+// ---------- статус загону ----------
+const STATUS_KINDS = {
+  relation: {name: 'Стосунки', one: 'Стосунки', hint: 'Як до загону чи окремих персонажів ставляться фракції й люди', ph: 'Напр.: Гільдія Мідного Ключа'},
+  problem: {name: 'Проблеми', one: 'Проблема', hint: 'Глобальні клопоти загону', ph: 'Напр.: Борг перед лихварем Ортом'},
+  region: {name: 'Регіони', one: 'Регіон', hint: 'Що діється в краях: «У розшуку», «Бандитизм на дорогах»…', ph: 'Напр.: У розшуку'},
+  perk: {name: 'Переваги', one: 'Перевага', hint: 'Непрямі ресурси загону: маєтки, зв\'язки, привілеї', ph: 'Напр.: Маєток «Блакитний Мак»'},
+};
+const REL_LEVELS = {'-3': 'Смертельні вороги', '-2': 'Ворожі', '-1': 'Насторожені', '0': 'Нейтральні', '1': 'Прихильні', '2': 'Дружні', '3': 'Союзники'};
+const relLevel = s => Math.max(-3, Math.min(3, Math.round(+s.level || 0)));
+function relBadge(s){ const l = relLevel(s), cls = l < 0 ? 'neg' : l > 0 ? 'pos' : 'neu';
+  return `<span class="rel ${cls}"><span class="pips">${[-3, -2, -1, 0, 1, 2, 3].map(i => `<i class="${(l < 0 && i >= l && i < 0) || (l > 0 && i <= l && i > 0) || (i === 0 && l === 0) ? 'on' : ''} ${i === 0 ? 'mid' : ''}"></i>`).join('')}</span>${esc(REL_LEVELS[l])}</span>`; }
+function statusItemHtml(v, s){ const dmv = dmView(), who = (s.who || []).map(id => charChip(v, id)).join('');
+  return `<article class="st-item ${s.hidden && dmv ? 'is-hidden' : ''}">${s.img ? `<img class="st-img" src="${esc(srcUrl(s.img))}" alt="" data-act="imgOpen" data-src="${esc(s.img)}" data-title="${esc(s.title || '')}" title="Клік — збільшити">` : ''}
+    <div class="st-main"><div class="st-top"><h5>${esc(s.title || 'Без назви')}</h5>${s.kind === 'relation' ? relBadge(s) : ''}${dmv ? `<button class="btn small" data-act="editStatus" data-id="${esc(s.id)}" title="Змінити">✎</button>` : ''}</div>
+      <div class="chips">${who || '<span class="chip static">увесь загін</span>'}${s.loc && elById(v, s.loc) ? locChip(v, s.loc) : ''}${s.hidden && dmv ? '<span class="chip static sec">приховано від гравців</span>' : ''}</div>
+      ${s.text ? `<div class="md">${md(s.text)}</div>` : ''}${dmv && s.secret ? `<div class="secret md">${md(s.secret)}</div>` : ''}</div></article>`; }
+function statusHtml(){
+  const v = V(), dmv = dmView(), all = v.status || []; let ch = '';
+  for (const k in STATUS_KINDS){ const K = STATUS_KINDS[k], arr = all.filter(s => (STATUS_KINDS[s.kind] ? s.kind : 'problem') === k);
+    if (k === 'relation') arr.sort((a, b) => relLevel(b) - relLevel(a)); if (!arr.length && !dmv) continue;
+    ch += chapter('st-' + k, K.name, arr.map(s => statusItemHtml(v, s)).join('') || `<p class="muted">${esc(K.hint)}.</p>`, {tools: dmv ? ` <button class="btn solid small" data-act="newStatus" data-kind="${k}">+ ${esc(K.one)}</button>` : ''}); }
+  if (!ch) ch = '<p class="muted" style="text-align:center">Майстер ще нічого не записав.</p>';
+  return `<div class="vhead"><div class="vtitle"><small class="vkind">${esc(v.name || '')}</small><h3>Статус загону</h3></div><button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div>
+    <div class="vbody book"><nav class="toc" aria-label="Зміст"></nav><article class="page"><header class="page-title"><div class="vkind">${esc(v.name || '')}</div><h1>Статус загону</h1><div class="orn">❦</div></header>${ch}</article></div>`; }
+ACT.statusWin = () => { if (T.view && T.view.t === 'status'){ closeAllViews(); return; } openView({t: 'status'}); };
+ACT.newStatus = d => editStatus(null, d.kind);
+ACT.editStatus = d => editStatus(d.id);
+function editStatus(id, kind){
+  const C = T.C, old = id && C.status.find(s => s.id === id); if (id && !old) return;
+  const s = old ? clone(old) : {id: newId('z'), kind: STATUS_KINDS[kind] ? kind : 'problem', title: '', text: '', img: '', level: 0, who: [], hidden: false};
+  openDialog({title: old ? s.title || 'Статус' : 'Статус: новий запис', wide: true,
+    body: `<div class="toolrow kinds">${Object.keys(STATUS_KINDS).map(k => `<label class="check" style="margin:0"><input type="radio" name="stK" value="${k}" ${k === s.kind ? 'checked' : ''}> ${esc(STATUS_KINDS[k].one)}</label>`).join('')}</div>
+      <div class="row"><label class="field"><span id="stTL">Назва</span><input type="text" id="stT" value="${esc(s.title || '')}"></label>
+        <label class="field" id="stLvB"><span>Ставлення</span><select id="stLv">${[3, 2, 1, 0, -1, -2, -3].map(l => `<option value="${l}" ${l === relLevel(s) ? 'selected' : ''}>${l > 0 ? '+' + l : l} · ${esc(REL_LEVELS[l])}</option>`).join('')}</select></label>
+        <label class="field" id="stLocB"><span>Де (необов'язково)</span><select id="stLoc">${locSelectOptions(C, '— не прив\'язано до місця —', s.loc)}</select></label></div>
+      <div class="field"><span>Кого стосується — нікого не вибрано: увесь загін</span>${whoChecks(C, s.who, 'data-who')}</div>
+      <label class="field"><span>Зображення (необов'язково) — файл з assets/</span>${assetInput('stImg', s.img, 'assets/блакитний-мак.jpg', 'img')}</label><img class="imgprev" id="stPrev" alt="" ${s.img ? `src="${esc(srcUrl(s.img))}"` : 'hidden'}>
+      <label class="field"><span>Опис — що це означає, що дає</span><textarea id="stX" rows="6">${esc(s.text || '')}</textarea></label>
+      <label class="field secret"><span>Таємне — лише майстер</span><textarea id="stS" rows="2">${esc(s.secret || '')}</textarea></label>
+      <label class="check"><input type="checkbox" id="stV" ${s.hidden ? '' : 'checked'}> Видно гравцям</label>`,
+    buttons: [old && {label: 'Видалити', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити «' + (s.title || 'запис') + '» зі статусу?', 'Видалити', true))) return false; C.status = C.status.filter(x => x.id !== id); changed(); }},
+      {label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => {
+        const k = ($('input[name=stK]:checked', dlg.el) || {}).value || 'problem';
+        Object.assign(s, {kind: k, title: val(dlg, '#stT').trim(), text: val(dlg, '#stX').trim(), secret: val(dlg, '#stS').trim(), img: cleanSrc(val(dlg, '#stImg')),
+          level: k === 'relation' ? +val(dlg, '#stLv') : 0, loc: val(dlg, '#stLoc') || null, who: $$('[data-who]:checked', dlg.el).map(x => x.value), hidden: !checked(dlg, '#stV')});
+        if (!s.title){ toast('Дай назву'); return false; }
+        tidy(s); for (const f of ['img', 'loc']) if (!s[f]) delete s[f]; if (!s.level) delete s.level; if (!s.who.length) delete s.who; if (!s.hidden) delete s.hidden;
+        if (old){ for (const x of Object.keys(old)) delete old[x]; Object.assign(old, s); } else C.status.push(s); changed(); }}],
+    onMount(dlg){ bindPreview(dlg, '#stImg', '#stPrev');
+      const sync = () => { const k = ($('input[name=stK]:checked', dlg.el) || {}).value; $('#stLvB', dlg.el).hidden = k !== 'relation'; $('#stLocB', dlg.el).hidden = k !== 'region';
+        $('#stTL', dlg.el).textContent = k === 'relation' ? 'Фракція чи персонаж' : 'Назва'; $('#stT', dlg.el).placeholder = (STATUS_KINDS[k] || {}).ph || ''; };
+      $$('input[name=stK]', dlg.el).forEach(r => r.addEventListener('change', sync)); sync(); } }); }
+
+// ---------- знання ----------
+// Гравцю — відкрите всім і відкрите його персонажу; майстру (і «очима гравців») — усе.
+function loreFor(v){ const all = v.lore || []; if (isDM()) return all; return all.filter(l => !(l.to || []).length || (l.to || []).includes(T.charId)); }
+const _loreLoading = {};
+function srcTextNow(src){ const u = srcUrl(src); if (u in _srcText) return _srcText[u];
+  if (!_loreLoading[u]){ _loreLoading[u] = 1; docText({src}).then(t => { if (t == null) _srcText[u] = `*Не вдалося завантажити ${src}.*`; delete _loreLoading[u]; renderView(); }); } return null; }
+function loreBody(v){ const dmv = dmView(), ls = loreFor(v);
+  return ls.map(l => { const t = l.src ? srcTextNow(l.src) : l.text, to = (l.to || []).map(id => (charOf(v, id) || {}).name).filter(Boolean);
+    return chapter('k' + l.id, l.title || 'Без назви', `${l.img ? `<img class="dos-img" src="${esc(srcUrl(l.img))}" alt="" data-act="zoomImg" title="Клік — збільшити">` : ''}${t == null ? '<p class="muted">Завантаження…</p>' : `<div class="md">${md(t)}</div>`}${l.src && l.text ? `<div class="md">${md(l.text)}</div>` : ''}${dmv && l.secret ? `<div class="secret md">${md(l.secret)}</div>` : ''}`,
+      {cls: l.hidden && dmv ? 'is-hidden' : '', sub: [to.length ? 'для: ' + to.join(', ') : '', l.hidden && dmv ? 'приховано від гравців' : ''].filter(Boolean).join(' · '), tools: dmv ? ` <button class="btn solid small" data-act="editLore" data-id="${esc(l.id)}">✎</button>` : ''}); }).join('')
+    || `<p class="muted" style="text-align:center">${dmv ? 'Тут — довідки про світ, які ти відкриваєш гравцям: усім або окремим персонажам. «+ Знання» вгорі.' : 'Поки що нічого не відомо.'}</p>`; }
+ACT.loreOpen = d => { T.jw.tab = 'lore'; T.jwJumpTo = 'ch-k' + d.id; openView({t: 'journal'}); };
+ACT.newLore = () => editLore(null);
+ACT.editLore = d => editLore(d.id);
+function editLore(id){
+  const C = T.C, old = id && C.lore.find(x => x.id === id); if (id && !old) return;
+  const l = old ? clone(old) : {id: newId('k'), title: '', text: '', src: '', img: '', to: [], hidden: true};
+  openDialog({title: old ? l.title || 'Знання' : 'Нові знання', wide: true,
+    body: `<label class="field"><span>Назва</span><input type="text" id="kT" value="${esc(l.title || '')}" placeholder="Напр.: Орден Сивого Ока"></label>
+      <label class="field"><span>Зображення згори (необов'язково) — файл з assets/</span>${assetInput('kImg', l.img, 'assets/орден.jpg', 'img')}</label><img class="imgprev" id="kPrev" alt="" ${l.img ? `src="${esc(srcUrl(l.img))}"` : 'hidden'}>
+      <label class="field"><span>Текст: # заголовок, **жирний**, *курсив*, > цитата, - список; зображення в тексті — ![підпис](assets/файл.jpg)</span><textarea id="kX" rows="14">${esc(l.text || '')}</textarea></label>
+      <label class="field"><span>Або текст з файлу .md у assets/ (тоді поле вище — доповнення під ним)</span>${assetInput('kSrc', l.src, 'assets/орден-сивого-ока.md', 'txt')}</label>
+      <div class="field"><span>Кому відкрито — нікого не вибрано: усім</span>${whoChecks(C, l.to, 'data-to')}</div>
+      <label class="field secret"><span>Таємне — лише майстер</span><textarea id="kS" rows="2">${esc(l.secret || '')}</textarea></label>
+      <label class="check"><input type="checkbox" id="kV" ${l.hidden ? '' : 'checked'}> Відкрито гравцям</label>
+      <p class="hint">Знання для окремих персонажів інші гравці не бачать у журналі, але це не захист: персонажа вибирають без пароля, а дані кімнати публічні. Справжні таємниці тримай у «Таємному».</p>`,
+    buttons: [old && {label: 'Видалити', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити «' + (l.title || 'знання') + '»?', 'Видалити', true))) return false; C.lore = C.lore.filter(x => x.id !== id); changed(); }},
+      {label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => {
+        Object.assign(l, {title: val(dlg, '#kT').trim(), text: val(dlg, '#kX').trim(), src: cleanSrc(val(dlg, '#kSrc')), img: cleanSrc(val(dlg, '#kImg')), secret: val(dlg, '#kS').trim(),
+          to: $$('[data-to]:checked', dlg.el).map(x => x.value), hidden: !checked(dlg, '#kV')});
+        if (!l.title){ toast('Дай назву'); return false; } if (!l.text && !l.src){ toast('Додай текст або файл'); return false; }
+        if (l.src) delete _srcText[srcUrl(l.src)];
+        tidy(l); for (const f of ['src', 'img']) if (!l[f]) delete l[f]; if (!l.to.length) delete l.to; if (!l.hidden) delete l.hidden;
+        if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, l); } else C.lore.push(l); changed(); }}],
+    onMount(dlg){ bindPreview(dlg, '#kImg', '#kPrev'); } }); }

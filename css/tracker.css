@@ -15,7 +15,9 @@ a{color:var(--accent)}
 /* ---------- верхня панель ---------- */
 .bar{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0;box-shadow:var(--sheet),0 2px 10px rgba(60,40,15,.25);position:relative;z-index:8}
 .bar h1{font:400 19px/1.1 Kurale,serif;margin:0 4px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.role{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 9px;white-space:nowrap}
+.role{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 9px;white-space:nowrap;background:none;max-width:200px;overflow:hidden;text-overflow:ellipsis}
+.role[data-act]{cursor:pointer;color:var(--text)}
+.role[data-act]:hover{border-color:var(--accent)}
 .role.dm{color:var(--accent);border-color:var(--accent)}
 .spacer{flex:1}
 .status{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -38,7 +40,7 @@ a{color:var(--accent)}
 
 /* ---------- сцена й мапа ---------- */
 .main{flex:1;display:flex;min-height:0}
-.stage{position:relative;flex:1 1 auto;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#8a6c44 0%,var(--desk) 75%)}
+.stage{position:relative;flex:1 1 auto;min-width:0;min-height:0;overflow:hidden;container-type:size;background:radial-gradient(ellipse at 50% 45%,#8a6c44 0%,var(--desk) 75%)}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .stage canvas.pointer{cursor:pointer}
 .stage canvas.cross{cursor:crosshair}
@@ -47,23 +49,27 @@ a{color:var(--accent)}
 .empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;color:var(--muted);padding:24px}
 .empty h2{font:400 26px Kurale,serif;color:var(--paper);margin:0}
 .empty{color:var(--paper2)!important}
-.zoombox{position:absolute;left:12px;top:12px;display:flex;flex-direction:column;gap:4px;z-index:3}
+.zoombox{position:absolute;right:12px;bottom:14px;display:flex;flex-direction:column;gap:4px;z-index:3}
 .zoombox .btn{width:36px;padding:0;font-size:18px;background:var(--panel);border:1px solid var(--line);box-shadow:0 2px 8px rgba(40,25,10,.35)}
-.modechip{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--accent);border-radius:999px;padding:5px 6px 5px 14px;box-shadow:0 6px 20px rgba(40,25,10,.4);max-width:calc(100% - 120px);font-size:13px}
+.modechip{position:absolute;left:50%;top:44px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--accent);border-radius:999px;padding:5px 6px 5px 14px;box-shadow:0 6px 20px rgba(40,25,10,.4);max-width:calc(100% - 120px);font-size:13px}
 .modechip span{overflow:hidden;text-overflow:ellipsis}
 .sidetoggle{display:none}
 
 /* ---------- таймлайн ---------- */
-.timeline{position:absolute;left:60px;right:12px;bottom:12px;z-index:3;display:flex;align-items:center;gap:4px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 8px;box-shadow:var(--sheet),0 6px 20px rgba(40,25,10,.4)}
-.timeline .btn{min-height:30px;padding:2px 8px}
-.tl-date{font:400 16px Kurale,serif;min-width:150px;text-align:center;white-space:nowrap;padding:0 4px;background:none;border:0;cursor:pointer;color:var(--text)}
+.timeline{display:flex;flex-direction:column;gap:0;background:var(--panel);border:1px solid #8a6a3a;border-radius:4px;padding:4px 6px 5px;box-shadow:var(--sheet),0 6px 20px rgba(40,25,10,.4)}
+.timeline .btn{min-height:28px;padding:2px 6px}
+.tl-row{display:flex;align-items:center;gap:2px;min-width:0}
+.tl-foot{gap:6px;flex-wrap:wrap}
+.tl-foot:empty{display:none}
+.tl-date{flex:1;min-width:0;font:400 16px Kurale,serif;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px;background:none;border:0;cursor:pointer;color:var(--text)}
+.tl-date small{overflow:hidden;text-overflow:ellipsis}
 .tl-date small{display:block;font:12px 'Old Standard TT',serif;color:var(--muted)}
-.tl-track{position:relative;flex:1 1 160px;min-width:120px;height:30px;display:flex;align-items:center}
+.tl-track{position:relative;height:24px;display:flex;align-items:center}
 .tl-track input{width:100%;margin:0;accent-color:var(--accent);position:relative;z-index:1;background:transparent}
 .tl-ticks{position:absolute;left:8px;right:8px;top:2px;bottom:2px;pointer-events:none}
 .tl-ticks i{position:absolute;top:0;width:2px;height:7px;background:var(--muted);opacity:.7;border-radius:1px;transform:translateX(-1px)}
 .tl-ticks i.now{background:var(--accent);opacity:1;height:100%;top:0;width:2px}
-.tl-where{font-size:12px;color:var(--muted);max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-where{flex:1 1 120px;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* ---------- бічна панель ---------- */
 .side{flex:0 0 clamp(300px,30vw,400px);display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);min-height:0;min-width:0;box-shadow:var(--sheet),-4px 0 14px rgba(40,25,10,.3);position:relative;z-index:5}
@@ -198,7 +204,8 @@ div.secret::before{content:"Лише для майстра";display:block;font-s
 .imgprev{max-width:100%;max-height:220px;border-radius:6px;display:block;margin:6px 0;background:var(--paper)}
 
 /* ---------- перегляд роздатки ---------- */
-.viewer{position:fixed;inset:0;z-index:50;background:radial-gradient(ellipse at 50% 40%,#8a6c44 0%,var(--desk) 80%);display:flex;flex-direction:column}
+.viewer{position:absolute;inset:0;z-index:12;display:flex;flex-direction:column}
+.viewer.doc{background:radial-gradient(ellipse at 50% 40%,#8a6c44 0%,var(--desk) 80%)}
 .viewer .vhead{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel);box-shadow:var(--sheet),0 2px 12px rgba(40,25,10,.4);position:relative;z-index:2}
 .viewer .vhead h3{flex:1;margin:0;font:400 21px Kurale,serif;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .viewer .vmeta{color:var(--muted);font-size:13px}
@@ -240,11 +247,8 @@ div.secret::before{content:"Лише для майстра";display:block;font-s
   .status{display:none}
   .side{position:fixed;left:0;right:0;bottom:0;height:72dvh;z-index:20;border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.5);transform:translateY(102%);transition:transform .22s}
   .side.open{transform:none}
-  .sidetoggle{display:block;position:absolute;right:12px;top:12px;z-index:4}
-  .timeline{left:8px;right:8px;bottom:8px;padding:4px 6px}
-  .tl-date{min-width:0;font-size:15px}
-  .tl-where{display:none}
-  .tl-track{flex-basis:100%;order:5}
+  .sidetoggle{display:block;position:absolute;right:8px;bottom:14px;z-index:4}
+  .tl-date{font-size:15px}
   .pop{position:fixed;left:8px!important;right:8px;top:auto!important;bottom:8px;width:auto;max-height:62dvh;z-index:15}
   .start .cols{grid-template-columns:1fr}
   .letter{padding:24px 20px 30px;font-size:17.5px}
@@ -258,7 +262,7 @@ div.secret::before{content:"Лише для майстра";display:block;font-s
 /* переглядач: зображення не виходить за межі екрана; велике — прокручується, а не обрізається зверху */
 .viewer .vbody.img{align-items:flex-start}
 .vimgwrap{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:100%;margin:auto}
-.viewer .vbody.img .vimgwrap img{max-width:100%;max-height:calc(100dvh - 130px);height:auto;object-fit:contain;cursor:zoom-in}
+.viewer .vbody.img .vimgwrap img{max-width:100%;max-height:calc(100cqh - 110px);height:auto;object-fit:contain;cursor:zoom-in}
 .viewer .vbody.img.zoom .vimgwrap{margin:0}
 .viewer .vbody.img.zoom .vimgwrap img{max-width:none;max-height:none;cursor:zoom-out}
 .viewer .vtitle{flex:1;min-width:0}
@@ -282,7 +286,7 @@ div.secret::before{content:"Лише для майстра";display:block;font-s
 /* ---------- книга: досьє місця й журнал кампанії ---------- */
 /* Аркуш паперу (.page) з главами (section.chapter > h2) згори вниз; ліворуч зміст (.toc), що будується з глав і підзаголовків. */
 .viewer .vbody.book{display:grid;grid-template-columns:minmax(150px,230px) minmax(0,860px);justify-content:center;align-items:start;gap:20px;padding:22px 16px 60px}
-.toc{position:sticky;top:0;max-height:calc(100dvh - 110px);overflow:auto;background:var(--panel);border:1px solid #8a6a3a;border-radius:3px;box-shadow:var(--sheet),0 8px 24px rgba(30,18,6,.4);padding:12px 6px 12px 12px}
+.toc{position:sticky;top:0;max-height:calc(100cqh - 130px);overflow:auto;background:var(--panel);border:1px solid #8a6a3a;border-radius:3px;box-shadow:var(--sheet),0 8px 24px rgba(30,18,6,.4);padding:12px 6px 12px 12px}
 .toc b{display:block;font:400 17px Kurale,serif;margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .toc a{display:block;color:var(--ink);text-decoration:none;padding:3px 6px;border-radius:3px;font-size:14px;line-height:1.3;cursor:pointer}
 .toc a.sub{padding-left:18px;font-size:13px;color:var(--ink2)}
@@ -326,7 +330,6 @@ div.secret::before{content:"Лише для майстра";display:block;font-s
 .jw-nav select{max-width:260px}
 .jw-found{margin:0 0 10px;font-size:14px}
 .jw-found.is-hidden{opacity:.6}
-.tl-jw{flex:0 0 auto}
 /* коротке віконце місця */
 .pop .popsum{font-size:12.5px;margin:10px 0 0}
 .pop .popfoot{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid rgba(42,27,14,.18)}
@@ -347,4 +350,110 @@ div.secret::before{content:"Лише для майстра";display:block;font-s
   .viewer .vhead .vtitle{order:0;flex:1 1 calc(100% - 48px)}
   .viewer .vhead .x{order:1}
   .viewer .vtitle h3{white-space:normal}
+}
+
+/* ---------- поверх мапи: таймлайн і персонажі ліворуч, журнал знизу, статус праворуч, газета згори ---------- */
+.app.player .side,.app.player .sidetoggle{display:none!important}
+.hud-left{position:absolute;left:12px;top:12px;z-index:4;width:min(310px,calc(100% - 24px));max-height:calc(100% - 90px);display:flex;flex-direction:column;gap:10px;pointer-events:none}
+.hud-left > *{pointer-events:auto}
+.chars{display:flex;flex-direction:column;align-items:flex-start;gap:6px;overflow-y:auto;min-height:0;padding:2px 6px 6px 2px;margin:-2px}
+.chars:empty{display:none}
+.charbtn{display:flex;align-items:center;gap:9px;max-width:100%;background:var(--panel);color:var(--ink);border:1px solid #8a6a3a;border-radius:999px;padding:3px 14px 3px 3px;cursor:pointer;box-shadow:var(--sheet),0 4px 14px rgba(40,25,10,.4);text-align:left}
+.charbtn:hover{border-color:var(--accent)}
+.charbtn.me{border-color:var(--accent);box-shadow:var(--sheet),0 0 0 2px rgba(138,28,28,.35),0 4px 14px rgba(40,25,10,.4)}
+.charbtn.hid{border-style:dashed;opacity:.75}
+.charbtn.add{padding:3px}
+.charbtn .cb-t{min-width:0}
+.charbtn b{display:block;font:400 16px/1.15 Kurale,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.charbtn small{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.face{width:40px;height:40px;flex:0 0 auto;border-radius:50%;border:2px solid #8a6a3a;object-fit:cover;background:var(--paper2);display:inline-flex;align-items:center;justify-content:center;font:400 18px Kurale,serif;color:var(--ink)}
+.face.xs{width:20px;height:20px;font-size:11px;border-width:1.5px}
+.face.sm{width:28px;height:28px;font-size:13px}
+.face.lg{width:76px;height:76px;font-size:30px;border-width:3px}
+.hud-journal{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:4;min-height:44px;padding:6px 28px;font:400 20px Kurale,serif;border-radius:4px;border:1px solid #5a1010;box-shadow:0 6px 22px rgba(30,18,6,.5),inset 0 0 18px rgba(0,0,0,.18)}
+.hud-status{position:absolute;right:0;top:50%;transform:translateY(-50%);z-index:4;writing-mode:vertical-rl;background:var(--panel);color:var(--ink);border:1px solid #8a6a3a;border-right:0;border-radius:6px 0 0 6px;padding:20px 9px;font:400 19px Kurale,serif;letter-spacing:.14em;cursor:pointer;box-shadow:var(--sheet),-4px 4px 18px rgba(30,18,6,.45)}
+.hud-status:hover{color:var(--accent);padding-right:12px}
+/* газета: виїжджає згори; язичок зі стрілкою завжди видно */
+.news{position:absolute;top:0;left:50%;width:min(720px,calc(100% - 24px));z-index:5;transform:translate(-50%,-100%);transition:transform .32s ease}
+.news.open{transform:translate(-50%,0);z-index:13}
+.news-body{background:var(--paper);color:var(--ink);border:1px solid #8a6a3a;border-top:0;border-radius:0 0 4px 4px;box-shadow:0 14px 40px rgba(30,18,6,.55),inset 0 0 60px rgba(140,95,35,.22);padding:10px 16px 12px;max-height:calc(100cqh - 56px);overflow:auto}
+.news-head{display:flex;align-items:center;gap:6px;border-bottom:3px double rgba(42,27,14,.45);padding-bottom:6px;margin-bottom:10px}
+.news-t{flex:1;min-width:0;text-align:center}
+.news-t b{display:block;font:400 24px/1.1 'Ruslan Display',Kurale,serif;letter-spacing:.04em}
+.news-t small{display:block;font-size:12.5px;color:var(--ink2)}
+.news-img{display:block;max-width:100%;max-height:calc(100cqh - 200px);margin:0 auto;border:1px solid rgba(42,27,14,.35);box-shadow:0 4px 14px rgba(30,18,6,.3);cursor:zoom-in}
+.news-body .md{font:500 17px/1.5 'Cormorant Garamond',serif;margin-top:8px}
+.news-foot{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px}
+.news-foot:has(> .spacer:only-child){display:none}
+.news-tab{position:absolute;top:100%;left:50%;transform:translateX(-50%);background:var(--panel);color:var(--ink);border:1px solid #8a6a3a;border-top:0;border-radius:0 0 8px 8px;padding:2px 16px 5px;font:400 15px Kurale,serif;cursor:pointer;box-shadow:var(--sheet),0 6px 16px rgba(30,18,6,.4);white-space:nowrap}
+.news-tab:hover{color:var(--accent)}
+.news-tab.fresh::after{content:"";position:absolute;top:4px;right:5px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+/* вікна-книги лежать поверх мапи: мапу видно довкола */
+.viewer.float{background:none;pointer-events:none;align-items:center;padding:10px 12px 0}
+.viewer.float > *{pointer-events:auto;width:min(1100px,calc(100% - 120px))}
+.viewer.float > .vhead{border:1px solid #8a6a3a;border-radius:4px 4px 0 0}
+.viewer.float > .vbody.book{padding:14px 0 40px;flex:1;min-height:0}
+.viewer.float .vbody.book{grid-template-columns:minmax(150px,230px) minmax(0,1fr)}
+.vtools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 12px;background:var(--panel2);border:1px solid #8a6a3a;border-top:0;box-shadow:0 6px 14px rgba(30,18,6,.3)}
+.vtools .spacer{flex:1}
+.bigtabs{display:flex;gap:2px;min-width:0}
+.bigtab{background:none;border:0;border-bottom:3px solid transparent;padding:4px 14px 3px;font:400 21px Kurale,serif;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.bigtab:hover{color:var(--ink)}
+.bigtab[aria-pressed="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.jw-head .spacer{flex:1}
+.chapter.is-hidden > h2{color:var(--secret)}
+/* аркуш персонажа */
+.portrait{display:block;width:170px;height:170px;object-fit:cover;border-radius:50%;border:4px solid #8a6a3a;margin:8px auto 10px;box-shadow:0 6px 18px rgba(30,18,6,.35);cursor:zoom-in;background:var(--paper2)}
+.page-title .lead.md{font:italic 500 19px/1.45 'Cormorant Garamond',serif;color:var(--ink2);margin:6px auto 4px;max-width:600px}
+textarea.quick{width:100%;min-height:150px;background:rgba(255,255,255,.35);border:1px solid rgba(42,27,14,.3);border-radius:2px;font:500 18px/1.5 'Cormorant Garamond',serif;color:var(--ink);padding:10px 12px;background-image:repeating-linear-gradient(transparent 0 26px,rgba(42,27,14,.12) 26px 27px);background-attachment:local;line-height:27px}
+.qs{font-size:12.5px;margin:4px 0 0}
+.nauthor{display:inline-flex;align-items:center;gap:5px;background:none;border:0;padding:0;cursor:pointer;color:inherit}
+.nauthor:hover b{color:var(--accent)}
+.charpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:0 0 14px}
+.charpick-i{display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;cursor:pointer;text-align:center}
+.charpick-i:hover,.charpick-i.on{border-color:var(--accent);background:#fbf5e3}
+.charpick-i b{font:400 17px/1.15 Kurale,serif}
+.charpick-i small{font-size:12px;color:var(--muted)}
+/* статус */
+.st-item{display:flex;gap:14px;align-items:flex-start;padding:4px 0 14px;margin:0 0 14px;border-bottom:1px dashed rgba(42,27,14,.22)}
+.st-item:last-child{border-bottom:0}
+.st-item.is-hidden{opacity:.7;border-left:2px dashed #a58bc8;padding-left:10px}
+.st-img{width:96px;height:96px;flex:0 0 auto;object-fit:cover;border:1px solid #8a6a3a;box-shadow:0 3px 10px rgba(30,18,6,.3);cursor:zoom-in;background:var(--paper2)}
+.st-main{flex:1;min-width:0}
+.st-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.st-top h5{font:400 21px/1.2 Kurale,serif;margin:0}
+.st-top .btn{margin-left:auto}
+.rel{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;letter-spacing:.02em}
+.rel .pips{display:inline-flex;gap:2px}
+.rel .pips i{width:9px;height:9px;border:1px solid currentColor;border-radius:1px;opacity:.45}
+.rel .pips i.mid{border-radius:50%}
+.rel .pips i.on{background:currentColor;opacity:1}
+.rel.neg{color:var(--accent)}
+.rel.pos{color:#2f6b2a}
+.rel.neu{color:var(--ink2)}
+.md img.mdimg{display:block;max-width:100%;max-height:520px;margin:10px auto;border:1px solid rgba(42,27,14,.35);box-shadow:0 4px 14px rgba(30,18,6,.3)}
+
+@media (max-width:860px){
+  .hud-left{left:8px;top:8px;width:calc(100% - 76px);max-width:330px;max-height:calc(100% - 80px)}
+  .charbtn{padding:2px;border-radius:50%}
+  .charbtn .cb-t{display:none}
+  .charbtn .face{width:42px;height:42px}
+  .zoombox{display:none}
+  .news{left:auto;right:0;width:100%;transform:translateY(-100%)}
+  .news.open{transform:none}
+  .news-tab{left:auto;right:8px;transform:none;padding:4px 10px 6px}
+  .news-tab span{display:none}
+  .hud-journal{font-size:18px;padding:4px 20px;min-height:40px;bottom:12px}
+  .hud-status{font-size:16px;padding:14px 7px}
+  .viewer.float{padding:0}
+  .viewer.float > *{width:100%}
+  .viewer.float > .vhead{border-radius:0;border-width:0 0 1px}
+  .viewer.float > .vbody.book{padding:0 0 40px}
+  .vtools{border-width:0 0 1px}
+  .vtools .jw-nav{flex:1 1 100%;order:5}
+  .bigtab{font-size:18px;padding:3px 8px}
+  .viewer .vhead .bigtabs{order:0;flex:1 1 calc(100% - 48px);overflow-x:auto}
+  .jw-head .spacer{display:none}
+  .st-img{width:64px;height:64px}
+  .portrait{width:130px;height:130px}
 }

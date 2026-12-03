@@ -4,9 +4,9 @@
 // Гравці підписані на pub і бачать зміни одразу. Нотатки всі пишуть напряму (notes/, mine/<uid>/).
 
 const T = {
-  room: null, role: null, name: '', metaName: '',
+  room: null, role: null, name: '', metaName: '', charId: null, quick: {}, news: {open: false, at: null},
   C: null, P: null, pubCache: null, pov: false,
-  dmSaved: {}, pubSaved: {}, pubFiles: new Set(), files: {}, view: null, jw: {mode: 'ses', at: null, q: ''},
+  dmSaved: {}, pubSaved: {}, pubFiles: new Set(), files: {}, view: null, jw: {mode: 'ses', at: null, q: '', tab: 'chron'},
   notes: {}, mine: {}, unsub: [],
   day: 0, sel: null, tab: 'journal', party: 'g1',
   jf: {q: '', ch: '', upto: false}, vf: {q: '', named: false, open: {}}, nf: 'all',
@@ -56,11 +56,11 @@ function applyPub(val){
   if (!$('#app').hidden) refresh(); }
 
 // ================= кімната =================
-function saveSession(left){ if (!T.room) return; lsSet('session', JSON.stringify({room: T.room, role: T.role, name: T.name, campName: V().name, left: !!left})); }
+function saveSession(left){ if (!T.room) return; lsSet('session', JSON.stringify({room: T.room, role: T.role, name: T.name, charId: T.charId, campName: V().name, left: !!left})); }
 function leaveRoom(){ for (const u of T.unsub) try { u(); } catch (e){} T.unsub = []; T.room = null; T.role = null; T.C = T.P = null; T.pubCache = null; T.sel = null; T.pov = false; MV.mode = 'view'; MV.mapRef = undefined; MV.mapKey = null; }
-async function enterRoom(code, role, name, meta){
+async function enterRoom(code, role, name, meta, charId){
   leaveRoom(); closeAllViews();
-  Object.assign(T, {room: code, role, name: name || (role === 'dm' ? 'Майстер' : 'Гравець'), files: {}, notes: {}, mine: {}, dmSaved: {}, pubSaved: {}, pubFiles: new Set(), metaName: (meta && meta.name) || '', sel: null, pov: false});
+  Object.assign(T, {room: code, role, name: name || (role === 'dm' ? 'Майстер' : 'Гравець'), charId: role === 'dm' ? null : charId || null, quick: {}, news: {open: false, at: null}, files: {}, notes: {}, mine: {}, dmSaved: {}, pubSaved: {}, pubFiles: new Set(), metaName: (meta && meta.name) || '', sel: null, pov: false});
   const sub = (path, cb) => new Promise((res, rej) => { let first = true; T.unsub.push(store.on(path, v => { cb(v, first); if (first){ first = false; res(); } }, e => { if (first){ first = false; rej(e); } })); });
   if (role === 'dm'){
     await sub(roomPath(code, 'dm'), (v, first) => applyDM(v, first));
@@ -69,25 +69,26 @@ async function enterRoom(code, role, name, meta){
   } else await sub(roomPath(code, 'pub'), v => applyPub(v));
   T.unsub.push(store.on(roomPath(code, 'notes'), v => { T.notes = v || {}; refreshNotes(); }));
   T.unsub.push(store.on(roomPath(code, 'mine/' + store.uid), v => { T.mine = v || {}; refreshNotes(); }));
-  store.set(roomPath(code, 'members/' + store.uid), {name: T.name, role, seen: Date.now()}).catch(() => {});
+  if (T.charId && !charOf(V(), T.charId)) T.charId = null; const c = myChar(); if (c) T.name = c.name;
+  writeMember();
   T.party = (V().parties[0] || {}).id; T.day = V().now ?? 0;
   saveSession(); history.replaceState(null, '', '#' + code);
   $('#start').hidden = true; $('#app').hidden = false;
-  $('#roleBadge').textContent = isDM() ? 'майстер' : T.name; $('#roleBadge').classList.toggle('dm', isDM());
   $('#povBtn').hidden = !isDM(); $('#povBtn').setAttribute('aria-pressed', 'false'); $('#roomBtn').textContent = code;
   setStatus(isDM() ? (store.kind === 'local' ? 'Локальний режим' : '') : '');
-  MV.auto = true; mvResize(); refresh(); mvFit();
+  MV.auto = true; renderHud(); mvResize(); refresh(); mvFit();
+  if (!isDM() && !T.charId) setTimeout(() => pickChar(true), 300);
   if (!lsGet('help-seen')){ lsSet('help-seen', '1'); setTimeout(() => ACT.help(), 400); } }
 
 // ================= перемальовування =================
 function refresh(){
   if (!T.room) return; const v = V();
   $('#campName').textContent = v.name || ''; document.title = (v.name ? v.name + ' — ' : '') + 'Трекер кампанії';
-  mvSetMap(v.map); renderEmpty(); renderTabs(); renderTab(); renderPop(); renderTimeline(); mvDraw(); renderView(); }
-function refreshNotes(){ if (!T.room || $('#app').hidden) return; if (T.tab === 'notes') renderTab(); renderPop(); mvDraw(); renderView(); }
+  mvSetMap(v.map); renderEmpty(); renderHud(); if (dmView()){ renderTabs(); renderTab(); } renderPop(); renderTimeline(); mvDraw(); renderView(); }
+function refreshNotes(){ if (!T.room || $('#app').hidden) return; if (T.tab === 'notes' && dmView()) renderTab(); renderPop(); mvDraw(); renderView(); }
 function renderEmpty(){ const el = $('#emptyMap'), v = V(); if (v.map){ el.hidden = true; return; } el.hidden = false;
   el.innerHTML = isDM() && !T.pov ? `<h2>Мапи ще немає</h2><p>Завантаж мапу з редактора «Сюзерен»: прямо з його бібліотеки в цьому браузері або збережений файл .json.</p><button class="btn primary" data-act="importMap">Завантажити мапу</button>`
-    : `<h2>${esc(v.name)}</h2><p>Майстер ще не додав мапу. Журнал, роздатки й нотатки — у панелі.</p>`; }
+    : `<h2>${esc(v.name)}</h2><p>Майстер ще не додав мапу. Журнал, роздатки й нотатки — кнопка «Журнал» унизу.</p>`; }
 function setPov(on){ T.pov = !!on; $('#povBtn').setAttribute('aria-pressed', String(T.pov)); if (T.pov && MV.mode !== 'view') setMode('view'); T.pubCache = null; refresh(); }
 
 // ================= таймлайн =================
@@ -100,15 +101,14 @@ function tlSub(){ const v = V(), now = v.now ?? 0, rel = T.day === now ? 'сьо
 function tlText(){ const v = V(); $('#tlD').textContent = fmtDay(v, T.day); $('#tlS').textContent = tlSub(); $('#tlB').title = fmtDayLong(v, T.day) + '\n\nКлік — вибрати дату'; }
 function renderTimeline(){
   const v = V(), [lo, hi] = tlRange(), ev = eventDays(v), pct = d => ((d - lo) / Math.max(1, hi - lo) * 100).toFixed(2), now = v.now ?? 0;
-  $('#timeline').innerHTML = `<button class="btn" data-act="tlStep" data-k="-ev" title="Попередня подія (Shift+←)">⏮</button><button class="btn" data-act="tlStep" data-k="-1" title="Попередній день (←)">◀</button>
+  $('#timeline').innerHTML = `<div class="tl-row"><button class="btn" data-act="tlStep" data-k="-ev" title="Попередня подія (Shift+←)">⏮</button><button class="btn" data-act="tlStep" data-k="-1" title="Попередній день (←)">◀</button>
     <button class="tl-date" id="tlB" data-act="tlPick" title="${esc(fmtDayLong(v, T.day))}&#10;&#10;Клік — вибрати дату"><span id="tlD">${esc(fmtDay(v, T.day))}</span><small id="tlS">${esc(tlSub())}</small></button>
-    <button class="btn" data-act="tlStep" data-k="1" title="Наступний день (→)">▶</button><button class="btn" data-act="tlStep" data-k="ev" title="Наступна подія (Shift+→)">⏭</button>
+    <button class="btn" data-act="tlStep" data-k="1" title="Наступний день (→)">▶</button><button class="btn" data-act="tlStep" data-k="ev" title="Наступна подія (Shift+→)">⏭</button></div>
     <div class="tl-track"><div class="tl-ticks">${ev.map(d => `<i style="left:${pct(d)}%"></i>`).join('')}<i class="now" style="left:${pct(now)}%" title="Сьогодні в грі"></i></div><input type="range" id="tlRange" min="${lo}" max="${hi}" step="1" value="${T.day}" aria-label="Дата в грі"></div>
-    ${T.day !== now ? `<button class="btn solid small" data-act="tlNow" title="Повернутися до «сьогодні» в грі">Сьогодні</button>${isDM() && !T.pov ? `<button class="btn solid small" data-act="setNow" data-from="tl" title="Зробити цю дату «сьогоднішньою» для всіх">Зробити сьогодні</button>` : ''}` : ''}
-    <button class="btn solid small tl-jw" data-act="journalWin" title="Журнал кампанії: усе в хронологічному порядку">📖 Журнал</button>
-    <span class="tl-where" id="tlW" title="${esc(tlWhere())}">${esc(tlWhere())}</span>`;
+    <div class="tl-row tl-foot"><span class="tl-where" id="tlW" title="${esc(tlWhere())}">${esc(tlWhere())}</span>
+    ${T.day !== now ? `<button class="btn solid small" data-act="tlNow" title="Повернутися до «сьогодні» в грі">Сьогодні</button>${isDM() && !T.pov ? `<button class="btn solid small" data-act="setNow" data-from="tl" title="Зробити цю дату «сьогоднішньою» для всіх">Зробити сьогодні</button>` : ''}` : ''}</div>`;
   const r = $('#tlRange'); let t = null;
-  r.addEventListener('input', () => { T.day = +r.value; tlText(); const w = tlWhere(); $('#tlW').textContent = w; mvDraw(); clearTimeout(t); t = setTimeout(() => { renderPop(); if (T.tab !== 'vis' && T.tab !== 'camp') renderTab(); }, 120); });
+  r.addEventListener('input', () => { T.day = +r.value; tlText(); const w = tlWhere(); $('#tlW').textContent = w; mvDraw(); clearTimeout(t); t = setTimeout(() => { renderPop(); if (dmView() && T.tab !== 'vis' && T.tab !== 'camp') renderTab(); }, 120); });
   r.addEventListener('change', () => setDay(+r.value)); }
 ACT.tlStep = d => { const k = d.k; if (k === 'ev' || k === '-ev') stepEvent(k === 'ev' ? 1 : -1); else setDay(T.day + (+k)); };
 ACT.tlNow = () => setDay(V().now ?? 0);
@@ -123,9 +123,8 @@ function openStart(prefill, msg){
     ${sess && sess.room ? `<div class="box resume"><div class="grow"><b style="font:400 20px Kurale,serif" data-noi18n>${esc(sess.campName || sess.room)}</b><div class="muted">кімната ${esc(sess.room)} · ${sess.role === 'dm' ? 'майстер' : 'гравець «' + esc(sess.name || '') + '»'}</div></div><button class="btn primary" data-act="resume">Продовжити</button></div>` : ''}
     ${msg ? `<p class="err" style="text-align:center">${esc(msg)}</p>` : ''}
     <div class="cols">
-      <form class="box" id="fPlayer" autocomplete="off"><h2>Я гравець</h2><p>Введи код кімнати від майстра — і все, без реєстрації.</p>
+      <form class="box" id="fPlayer" autocomplete="off"><h2>Я гравець</h2><p>Введи код кімнати від майстра — і все, без реєстрації. Свого персонажа вибереш усередині.</p>
         <label class="field"><span>Код кімнати</span><input type="text" class="codein" id="pCode" value="${esc(code)}" spellcheck="false" autocapitalize="characters" placeholder="Напр.: K7QX2M"></label>
-        <label class="field"><span>Як тебе підписувати</span><input type="text" id="pName" value="${esc(lsGet('name') || '')}" placeholder="Ім'я персонажа чи гравця" maxlength="40"></label>
         <button class="btn primary" type="submit">Увійти</button><p class="err" id="pErr"></p></form>
       <form class="box" id="fDM"><h2>Я майстер</h2><p>Увійти у свою кампанію з будь-якого пристрою.</p>
         <label class="field"><span>Код кімнати</span><input type="text" class="codein" id="dCode" value="${esc(sess && sess.role === 'dm' ? sess.room : code)}" spellcheck="false" autocapitalize="characters" autocomplete="username"></label>
@@ -141,9 +140,10 @@ function openStart(prefill, msg){
     <p class="modeinfo">Мапи малюються в <a href="${esc(TRACKER_CONFIG.editorUrl)}" target="_blank" rel="noopener">редакторі «Сюзерен»</a>.</p></div>`;
   s.hidden = false;
   const busy = async (form, errEl, fn) => { const b = $('button[type=submit]', form); b.disabled = true; $(errEl).textContent = ''; try { await fn(); } catch (e){ console.warn(e); $(errEl).textContent = e.message || String(e); } finally { b.disabled = false; } };
-  $('#fPlayer').addEventListener('submit', e => { e.preventDefault(); busy(e.target, '#pErr', async () => { const code = normCode($('#pCode').value), name = $('#pName').value.trim();
-    if (!code) throw new Error('Введи код кімнати'); if (!name) throw new Error('Як тебе підписувати в нотатках?');
-    const meta = await roomMeta(code); if (!meta) throw new Error('Кімнату «' + code + '» не знайдено. Перевір код.'); lsSet('name', name); await enterRoom(code, 'player', name, meta); }); });
+  $('#fPlayer').addEventListener('submit', e => { e.preventDefault(); busy(e.target, '#pErr', async () => { const code = normCode($('#pCode').value);
+    if (!code) throw new Error('Введи код кімнати');
+    const meta = await roomMeta(code); if (!meta) throw new Error('Кімнату «' + code + '» не знайдено. Перевір код.');
+    const s = lsJSON('session', null), same = s && s.room === code && s.role === 'player'; await enterRoom(code, 'player', same ? s.name : lsGet('name') || '', meta, same ? s.charId : null); }); });
   $('#fDM').addEventListener('submit', e => { e.preventDefault(); busy(e.target, '#dErr', async () => { const code = normCode($('#dCode').value), pass = $('#dPass').value;
     if (!code) throw new Error('Введи код кімнати'); const meta = await roomMeta(code); if (!meta) throw new Error('Кімнату «' + code + '» не знайдено.');
     if (!(await claimDM(code, pass))) throw new Error('Невірний пароль майстра'); await enterRoom(code, 'dm', 'Майстер', meta); }); });
@@ -154,13 +154,13 @@ function openStart(prefill, msg){
     if (await roomMeta(code)) throw new Error('Кімната з таким кодом уже є — вибери інший код');
     const C = newCampaign(name); await createRoom(code, p1, C); await enterRoom(code, 'dm', 'Майстер', {name}); toast('Кампанію створено. Код для гравців: ' + code, 5000); }); });
   for (const id of ['pCode', 'dCode', 'nCode']) $('#' + id).addEventListener('input', e => { const p = e.target.selectionStart, v = normCode(e.target.value); if (v !== e.target.value){ e.target.value = v; try { e.target.setSelectionRange(p, p); } catch (er){} } });
-  setTimeout(() => { const f = code ? (lsGet('name') ? $('#fPlayer button[type=submit]') : $('#pName')) : $('#pCode'); if (f) f.focus(); }, 50); }
+  setTimeout(() => { const f = code ? $('#fPlayer button[type=submit]') : $('#pCode'); if (f) f.focus(); }, 50); }
 async function resumeSession(sess, silent){
   try {
     if (sess.role === 'dm'){ if (await amIDM(sess.room)){ const meta = await roomMeta(sess.room); await enterRoom(sess.room, 'dm', 'Майстер', meta); return true; }
       if (!silent){ openStart(sess.room, 'Цей пристрій більше не має прав майстра — введи пароль ще раз.'); $('#dCode').value = sess.room; $('#dPass').focus(); } return false; }
     const meta = await roomMeta(sess.room); if (!meta){ if (!silent) openStart(sess.room, 'Кімнату не знайдено.'); return false; }
-    await enterRoom(sess.room, 'player', sess.name, meta); return true;
+    await enterRoom(sess.room, 'player', sess.name, meta, sess.charId); return true;
   } catch (e){ console.error(e); if (!silent) openStart(sess.room, 'Не вдалося увійти: ' + (e.message || e)); return false; } }
 ACT.resume = () => { const s = lsJSON('session', null); if (s) resumeSession(s, false); };
 
@@ -174,7 +174,7 @@ function bindUI(){
   window.addEventListener('storeconn', () => { if (store.kind === 'firebase' && T.room) setStatus(store.online ? '' : 'Немає з\'єднання — зміни збережуться, коли воно повернеться', !store.online); });
   window.addEventListener('hashchange', () => { const c = normCode(location.hash.slice(1)); if (c && c !== T.room){ if (flushTimer) flush(); leaveRoom(); openStart(c); } });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape'){ if (openDialogs.length){ openDialogs[openDialogs.length - 1].close(); return; } if (!$('#viewer').hidden){ ACT.closeViewer(); return; } }
+    if (e.key === 'Escape'){ if (openDialogs.length){ openDialogs[openDialogs.length - 1].close(); return; } if (T.news.open){ ACT.newsToggle(); return; } if (!$('#viewer').hidden){ ACT.closeViewer(); return; } }
     if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
     if (openDialogs.length || !$('#viewer').hidden || !T.room) return;
     if (e.key === 'Escape'){ if (MV.mode !== 'view'){ setMode('view'); renderTab(); } else if (T.sel) selectLoc(null); else $('#side').classList.remove('open'); }

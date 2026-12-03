@@ -11,7 +11,7 @@
 ## Архітектура
 
 - Без фреймворків і бандлера. `index.html` підключає **класичні скрипти** у суворому порядку:
-  `config.js → editor-shim.js → editor/core.js → editor/render.js → editor/nature.js → editor/labels.js → editor/generators.js → util.js → calendar.js → model.js → store.js → mapview.js → panels.js → dialogs.js → dossier.js → app.js`.
+  `config.js → editor-shim.js → editor/core.js → editor/render.js → editor/nature.js → editor/labels.js → editor/generators.js → util.js → calendar.js → model.js → store.js → mapview.js → panels.js → dialogs.js → dossier.js → hud.js → app.js`.
   Усі верхньорівневі `const`/`let`/`function` спільні. Код, що виконується при завантаженні, — лише `boot()` у кінці `app.js`.
 - **`js/editor/`** — копії рендерера з редактора (`tools/sync-editor.ps1`, версія в `VERSION.txt`). Тут їх **не правити**, лише оновлювати синхронізацією. `editor-shim.js` дає те, що рендерер бере з `ui.js`/`default-map.js` редактора (`DEFAULT_MAP`, `ROUTE_KINDS`, `isLineKind`, `visibleKinds`).
   Рендерер займає глобальні імена: `data`, `W`, `H`, **`uid`** (лічильник!), `layer`, `inside`, `drawRoutes`, `drawStamp`, `STAMPS`, `KIND_NAME`, `terrain`… — не перевизначати. Функції мапи трекера мають префікс `mv`.
@@ -24,10 +24,14 @@
 - **Календар** (`calendar.js`): дата всюди — ціле число дня (`day`, 0 = 1-й день 1-го місяця року `firstYear`). Типовий — `SUZERAIN_CALENDAR` з лору (`../Сюзеренат (UA)/Сюзеренат/Історія/Календар.md`, `Хронологія.md`): 12×30 днів, Середмісяць і Кінцемісяць поза тижнем (`special`), роки «66 ЕР (1913 ДЧ)» (`era`, `alt`), свята (`holidays`), Лунаріс (повня на Середмісяць) і Сивар (повня в ніч на Новий рік, 30 Золотня, і 30 Блідня) (`moons`: період і день повні). `dayNote()` — день тижня/свято/повня для таймлайну, `fmtDayLong()` — повна підказка. Кампанії зі старим звичайним календарем і без дат переходять на Сюзеренат (`upgradeCalendar`, лише в майстра). Форма дати — `dateInput()` / `readDateInput()`.
 - **Стиль — усе папір і чорнило**: змінні в `:root` (`--panel` аркуш, `--panel2` світліший папір, `--desk` стіл під аркушами, `--accent` червоне чорнило, `--sheet` тінь аркуша). Нові елементи — через ці змінні, без темних кольорів.
 - **Місце на мапі** — два рівні: коротке віконце `#pop` (`locCard`: короткий опис, «Коли тут бували» — дні й сесії з `locDays`, кнопка «Досьє»; майстру ще інструменти, зведення, «Нотатка»/«Журнал») і **досьє** (`dossier.js`, `dossierHtml`) — **книга**: аркуш `.page` з титулом (зображення, короткий опис, дати) і главами згори вниз — глави детального опису (кожен `# заголовок` у `more` — нова глава, `##` — підпункт змісту), Журнал, Пам'ятні моменти, Зачіпки, Роздатки, Таємне (майстру), Додаткові нотатки; ліворуч зміст `.toc` (на телефоні — смужка згори). Глава — `chapter(id, title, html)`, зміст будує `mountToc` з `section.chapter`.
-- **Повноекранні вікна** (`dossier.js`) живуть у `#viewer`: `T.view = {t: 'dossier'|'journal'|'doc', id, back}`; `refresh()`/`refreshNotes()` перемальовують відкрите вікно (`renderView`), роздатка, відкрита з досьє чи журналу, після закриття повертає назад. **Журнал кампанії** (`journalWinHtml`, стан `T.jw`) — така сама книга: усі записи, нотатки й знайдені роздатки хронологічно, глави — сесії або дні (роздатка йде в свою `session`, інше без сесії — за сесією записів того дня), перехід між главами; кнопка «📖 Журнал» на таймлайні.
+- **Сцена (HUD, `hud.js`)**: ліворуч згори — компактний таймлайн і персонажі (`renderChars`, портрет `charFace`), знизу — «📖 Журнал» (`#jBtn`), праворуч — «Статус» (`#stBtn`), згори — газета, що виїжджає (`#news`, `renderNews`, стан `T.news`), масштаб — справа знизу. **Права панель (`aside.side`) — лише майстру**; гравцям і в «Очима гравців» її немає (`.app.player`, `renderHud`). `refresh()` вкладки малює лише для майстра.
+- **Вікна** живуть у `#viewer` **усередині сцени** (`.stage` — container, розміри через `cqh`): `T.view = {t: 'dossier'|'journal'|'char'|'status'|'doc'|'img', id, back}`. Книги (`.viewer.float`) лежать поверх мапи, мапу видно довкола; роздатка й зображення (`.viewer.doc`, `openImage`) — на весь простір мапи. `refresh()`/`refreshNotes()` перемальовують відкрите вікно (`renderView`, ключ `viewKey`); відкрите з іншого вікна повертає назад (`back`). Чип місця у вікні відкриває його досьє; клік по мапі при відкритому досьє — досьє клікнутого місця.
+- **Журнал кампанії** (`journalWinHtml`, стан `T.jw`) — книга з великими вкладками згори (`T.jw.tab`): **Хроніка** (усі записи, нотатки, знайдені роздатки й випуски газети хронологічно, глави — сесії або дні; роздатка йде в свою `session`, інше без сесії — за сесією записів того дня), **Знання** (`C.lore`, `loreBody`; текст або `.md` з assets, `to` — кому відкрито) і **Роздатки** (глави — сесії).
+- **Персонажі й гравці**: гравець входить лише з кодом і вибирає персонажа (`pickChar`/`setChar`, `T.charId` у сесії й `members/<uid>.char`; можна без персонажа — тоді підпис-ім'я). Нотатки пишуть `char` і підписуються персонажем (`noteAuthor`). Аркуш персонажа (`charSheetHtml`): опис, «Швидкі нотатки» свого персонажа (`mine/<uid>/q_<charId>` з `quick: true` — приватно й лише на цьому пристрої; `allNotes` їх пропускає, `renderView` не перемальовує, поки поле у фокусі), нотатки персонажа, його статус і знання. `lore.to` — фільтр на боці гравця, не захист.
+- **Статус загону** (`statusHtml`, `C.status`): глави Стосунки (`level` −3…3, `REL_LEVELS`), Проблеми, Регіони (`loc`), Переваги; `who` — кого стосується (порожньо — загін). Зображення всюди — файл з assets (`bindPreview` у діалогах).
 - Підказки файлів у полях «файл» — `assetInput()` + `mountAssets()`: список `assets/` через GitHub API (`TRACKER_CONFIG.repo`).
 - **Дії з розмітки**: `data-act="назва"` → `ACT[назва](dataset, el, e)` (`panels.js`). Діалоги — `openDialog({title, body, buttons, onMount})` (`util.js`).
-- Текст записів — проста розмітка `md()`: абзаци, `#`, `>`, `-`, `**жирний**`, `*курсив*`, посилання.
+- Текст записів — проста розмітка `md()`: абзаци, `#`, `>`, `-`, `**жирний**`, `*курсив*`, посилання, `![підпис](assets/файл.jpg)` — зображення.
 - **Роздатки з репозиторію**: майстер кладе великі тексти (`.md`/`.txt`) і зображення в `assets/` і пушить; у роздатці поле `src` (`srcUrl`, `docImage`, `docText` у `dialogs.js`). Репо публічне: прихована роздатка не публікується, але файл доступний за прямим шляхом. Гравці пишуть лише текстові нотатки.
 - Бібліотека редактора читається напряму з `localStorage` (`suzerain-maps-v1:index`, `…:map:<id>`, `…:thumb:<id>`) — працює, коли трекер і редактор на одному origin (`olshenua.github.io`). Свої ключі трекера — з префіксом `suzerain-tracker-v1:`.
 
@@ -37,12 +41,15 @@
 { v: 1, name, map /* JSON редактора як є */, vis: {id: {hidden}}, locs: {id: {title, text /* коротко, у віконці */, more /* досьє */, img /* assets/… */, secret}},
   pick: {key: bool}, pins: [{id:'p…', x, y, type /* ключ STAMPS */, size, label, hidden}],
   calendar: {months: [{name, gen, days}], weekdays: [], weekStart, era}, now /* «сьогодні» в грі */,
-  chars: [{id:'c…', name, player, color, text, secret, hidden}], parties: [{id:'g…', name, color}],
+  chars: [{id:'c…', name, player, color, text, img /* портрет */, secret, hidden}], parties: [{id:'g…', name, color}],
   track: [{id:'t…', party, day, seq, x, y, loc, note}], sessions: [{id:'n…', n, title, real /* YYYY-MM-DD */, text, secret}],
   entries: [{id:'e…', kind /* немає = подія | 'moment' | 'hook' */, done /* зачіпку розкрито */, day, session, title, text, locs: [], chars: [], docs: [], hidden, secret}],
-  docs: [{id:'h…', title, type: 'text'|'image', text, file /* id у dmfiles */, src /* файл з репо: assets/… */, day, session, loc, hidden, secret}] }
+  docs: [{id:'h…', title, type: 'text'|'image', text, file /* id у dmfiles */, src /* файл з репо: assets/… */, day, session, loc, hidden, secret}],
+  lore: [{id:'k…', title, text, src /* assets/….md */, img, to: [charId…] /* порожньо — усім */, hidden, secret}],
+  news: [{id:'w…', title /* назва газети */, day, src /* зображення */, text, hidden}],
+  status: [{id:'z…', kind: 'relation'|'problem'|'region'|'perk', title, text, img, level, who: [charId…], loc, hidden, secret}] }
 ```
-Нотатки — не в `C`: `rooms/<код>/notes/<id>` і `mine/<uid>/<id>`, `{uid, author, text, loc, day, created, updated}`.
+Нотатки — не в `C`: `rooms/<код>/notes/<id>` і `mine/<uid>/<id>`, `{uid, author, char, text, loc, day, created, updated}`; швидкі нотатки — `mine/<uid>/q_<charId>` `{uid, quick: true, char, text, updated}`.
 Id місця — це id елемента мапи редактора (`s…` фігури, `d…` штампи й тексти) або мітки трекера (`p…`). Редактор id не змінює, тому «Оновити мапу» зберігає прив'язки.
 
 ## Як додавати

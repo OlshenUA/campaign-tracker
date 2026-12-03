@@ -1,7 +1,8 @@
 "use strict";
-// Повноекранні вікна в #viewer: досьє місця, загальний журнал, перегляд роздатки.
-// T.view — що відкрито: {t:'dossier', id} | {t:'journal'} | {t:'doc', id, back}. refresh() перемальовує відкрите вікно,
-// а роздатка, відкрита з досьє чи журналу, після закриття повертає до нього (back).
+// Вікна в #viewer (усередині сцени): досьє місця, журнал (Хроніка / Знання / Роздатки), аркуш персонажа й статус (hud.js) —
+// «книги», що лежать поверх мапи (.viewer.float: мапу видно довкола); роздатка й зображення — на весь простір мапи (.viewer.doc).
+// T.view — що відкрито: {t:'dossier', id} | {t:'journal'} | {t:'char', id} | {t:'status'} | {t:'doc', id, back} | {t:'img', back}.
+// refresh() перемальовує відкрите вікно; відкрите з іншого вікна після закриття повертає до нього (back).
 
 // ---------- види записів журналу ----------
 const ENTRY_KINDS = {
@@ -42,26 +43,32 @@ function locSummary(v, id){
     docsAt(v, id).length && plural(docsAt(v, id).length, 'роздатка', 'роздатки', 'роздаток'), locNotes(id).length && plural(locNotes(id).length, 'нотатка', 'нотатки', 'нотаток')].filter(Boolean).join(' · '); }
 
 // ---------- вікно: спільне ----------
+const viewKey = w => w.t + ':' + (w.id || '') + (w.t === 'journal' ? ':' + (T.jw.tab || 'chron') : '');
 function renderView(){
-  const el = $('#viewer'), w = T.view; if (!w || w.t === 'doc') return;
-  const body = $('.vbody', el), st = body ? body.scrollTop : 0, fresh = el.hidden || el.dataset.view !== w.t + ':' + (w.id || '');
-  const html = w.t === 'dossier' ? dossierHtml(w.id) : journalWinHtml(); if (html == null){ closeAllViews(); return; }
-  el.innerHTML = html; el.dataset.view = w.t + ':' + (w.id || ''); el.hidden = false; const b = $('.vbody', el);
-  mountDocs(el); mountToc(el);
-  if (w.t === 'journal') mountJournalWin(el, fresh); else if (!fresh) b.scrollTop = st; }
+  const el = $('#viewer'), w = T.view; if (!w || w.t === 'doc' || w.t === 'img') return;
+  const key = viewKey(w), a = document.activeElement;
+  if (a && a.id === 'quickT' && el.contains(a) && el.dataset.view === key) return;   // не перемальовувати, поки гравець пише швидкі нотатки
+  const body = $('.vbody', el), st = body ? body.scrollTop : 0, fresh = el.hidden || el.dataset.view !== key;
+  const html = w.t === 'dossier' ? dossierHtml(w.id) : w.t === 'char' ? charSheetHtml(w.id) : w.t === 'status' ? statusHtml() : journalWinHtml(); if (html == null){ closeAllViews(); return; }
+  el.className = 'viewer float'; el.innerHTML = html; el.dataset.view = key; el.hidden = false; const b = $('.vbody', el);
+  mountDocs(el); mountToc(el); if (w.t === 'char') mountCharSheet(el);
+  const jump = T.jwJumpTo && document.getElementById(T.jwJumpTo); T.jwJumpTo = null;
+  if (w.t === 'journal' && (T.jw.tab || 'chron') === 'chron') mountJournalWin(el, fresh);
+  else if (jump) b.scrollTop = jump.getBoundingClientRect().top - b.getBoundingClientRect().top - 8;
+  else if (!fresh) b.scrollTop = st; }
 function openView(w){ T.view = w; $('#viewer').dataset.view = ''; renderView(); }
-function closeAllViews(){ T.view = null; const v = $('#viewer'); v.hidden = true; v.innerHTML = ''; v.dataset.view = ''; }
+function closeAllViews(){ T.view = null; const v = $('#viewer'); v.hidden = true; v.innerHTML = ''; v.dataset.view = ''; v.className = 'viewer'; }
 ACT.closeViewer = () => { const w = T.view; if (w && w.back){ openView(w.back); return; } closeAllViews(); };
 ACT.doc = d => { const back = T.view && T.view.t !== 'doc' ? T.view : null; T.view = {t: 'doc', id: d.id, back}; $('#viewer').dataset.view = ''; openDocViewer(d.id); };
 ACT.locMap = d => { closeAllViews(); selectLoc(d.id, true); };
 ACT.dossier = d => openView({t: 'dossier', id: d.id});
-ACT.journalWin = () => openView({t: 'journal'});
+ACT.journalWin = () => { if (T.view && T.view.t === 'journal'){ closeAllViews(); return; } openView({t: 'journal'}); };
 ACT.zoomImg = (d, el) => el.classList.toggle('zoom');
 
 // ---------- книга: аркуш із главами й зміст ----------
 // Глава — <section class="chapter" id data-title><h2>…</h2>…</section>; підзаголовки .md h3 — пункти змісту другого рівня.
 function chapter(id, title, inner, o){ o = o || {};
-  return `<section class="chapter" id="ch-${esc(id)}" data-title="${esc(title)}"><h2>${esc(title)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}${o.tools || ''}</h2>${inner}</section>`; }
+  return `<section class="chapter ${o.cls || ''}" id="ch-${esc(id)}" data-title="${esc(title)}"><h2>${esc(title)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}${o.tools || ''}</h2>${inner}</section>`; }
 function mountToc(el){
   const toc = $('.toc', el), b = $('.vbody', el); if (!toc || !b) return; let n = 0, h = '<b>Зміст</b>';
   for (const s of $$('.page .chapter', el)){ h += `<a data-to="${s.id}">${esc(s.dataset.title)}</a>`;
@@ -111,8 +118,9 @@ function dossierHtml(id){
 function jwGroups(v){
   const jw = T.jw, q = (jw.q || '').trim().toLowerCase(), items = [];
   for (const en of v.entries || []) if (entryMatches(v, en, q)) items.push({day: en.day, ses: en.session, o: 0, t: 'entry', x: en});
-  for (const n of allNotes()) if (!q || [n.text, n.author, n.loc ? elName(v, n.loc) : ''].join(' ').toLowerCase().includes(q)) items.push({day: n.day ?? null, o: 2, c: n.created || 0, t: 'note', x: n});
+  for (const n of allNotes()) if (!q || [n.text, n.author, (charOf(v, n.char) || {}).name, n.loc ? elName(v, n.loc) : ''].join(' ').toLowerCase().includes(q)) items.push({day: n.day ?? null, o: 2, c: n.created || 0, t: 'note', x: n});
   for (const d of v.docs || []) if (d.day != null && (!q || (d.title || '').toLowerCase().includes(q))) items.push({day: d.day, ses: d.session || null, o: 1, t: 'doc', x: d});
+  for (const n of v.news || []) if (n.day != null && (!q || [n.title, n.text].join(' ').toLowerCase().includes(q))) items.push({day: n.day, o: 1, t: 'news', x: n});
   const sesOfDay = new Map(); for (const en of (v.entries || []).slice().sort(byDay)) if (en.session && !sesOfDay.has(en.day)) sesOfDay.set(en.day, en.session);
   for (const it of items) if (it.t !== 'entry' && !it.ses) it.ses = it.day != null ? sesOfDay.get(it.day) || null : null;
   items.sort((a, b) => ((a.day ?? Infinity) - (b.day ?? Infinity)) || (a.o - b.o) || ((a.c || 0) - (b.c || 0)));
@@ -134,21 +142,34 @@ function jwGroups(v){
 function jwItemHtml(v, it){
   if (it.t === 'entry') return entryHtml(v, it.x, {noSes: T.jw.mode === 'ses', later: true});
   if (it.t === 'note') return noteHtml(v, it.x);
+  if (it.t === 'news'){ const n = it.x; return `<div class="jw-found ${n.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${esc(fmtDay(v, n.day, true))} · вийшла газета:</span> <button class="chip" data-act="newsOpen" data-id="${esc(n.id)}">📰 ${esc(n.title || 'Газета')}</button></div>`; }
   const d = it.x; return `<div class="jw-found ${d.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${esc(fmtDay(v, d.day, true))} · знайдено:</span> ${docChip(v, d.id)}${d.loc && elById(v, d.loc) ? ' ' + locChip(v, d.loc) : ''}</div>`; }
+const JW_TABS = [['chron', 'Хроніка'], ['lore', 'Знання'], ['docs', 'Роздатки']];
+function jwHead(tab, extra){ return `<div class="vhead jw-head"><div class="bigtabs" role="tablist" aria-label="Журнал">${JW_TABS.map(([k, t]) => `<button class="bigtab" role="tab" data-act="jwTab" data-t="${k}" aria-pressed="${tab === k}">${t}</button>`).join('')}</div><span class="spacer"></span>${extra || ''}<button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div>`; }
+function bookPage(kind, title, body){ return `<div class="vbody book"><nav class="toc" aria-label="Зміст"></nav><article class="page"><header class="page-title"><div class="vkind">${esc(kind)}</div><h1>${esc(title)}</h1><div class="orn">❦</div></header>${body}</article></div>`; }
+// Роздатки: глави — сесії, у яких їх знайшли.
+function docsBody(v){ const ds = (v.docs || []).slice().sort(byDay);
+  if (!ds.length) return `<p class="muted" style="text-align:center">${dmView() ? 'Роздаток ще немає. Нові приховані, доки не позначиш «Гравці вже знайшли».' : 'Загін ще нічого не знайшов.'}</p>`;
+  const gs = new Map(); for (const d of ds){ const s = sessionOf(v, d.session), k = s ? s.id : ''; if (!gs.has(k)) gs.set(k, {s, ds: []}); gs.get(k).ds.push(d); }
+  const arr = [...gs.values()].sort((a, b) => (a.s ? +a.s.n || 0 : 1e9) - (b.s ? +b.s.n || 0 : 1e9));
+  return arr.map((g, i) => chapter('hd' + i, g.s ? `Сесія ${g.s.n}${g.s.title ? ' · ' + g.s.title : ''}` : arr.length > 1 ? 'Поза сесіями' : 'Усі роздатки', docGrid(v, g.ds))).join(''); }
+ACT.jwTab = d => { T.jw.tab = d.t; renderView(); };
 function journalWinHtml(){
-  const v = V(), jw = T.jw, gs = jwGroups(v); T.jwGroups = gs;
+  const v = V(), jw = T.jw, tab = jw.tab || 'chron', dmv = dmView();
+  if (tab === 'lore') return jwHead(tab, dmv ? '<button class="btn primary small" data-act="newLore">+ Знання</button>' : '') + bookPage(v.name || '', 'Знання', loreBody(v));
+  if (tab === 'docs') return jwHead(tab, dmv ? '<button class="btn primary small" data-act="newDoc" data-type="text">+ Текст</button><button class="btn primary small" data-act="newDoc" data-type="image">+ Зображення</button>' : '') + bookPage(v.name || '', 'Роздатки', docsBody(v));
+  const gs = jwGroups(v); T.jwGroups = gs;
   if (!gs.some(g => g.key === jw.at)) jw.at = jwGroupFor(gs, T.day);
   const opts = gs.map(g => `<option value="${esc(g.key)}" ${g.key === jw.at ? 'selected' : ''}>${esc(g.label)}</option>`).join('');
   const body = gs.map(g => `<section class="chapter jw-group" id="ch-g${esc(g.key)}" data-g="${esc(g.key)}" data-title="${esc(g.label)}"><h2>${esc(g.title)}${g.sub ? `<small>${esc(g.sub)}</small>` : ''}${g.s && dmView() ? `<button class="btn solid small" data-act="editSession" data-id="${g.s.id}" title="Змінити сесію">✎</button>` : ''}</h2>
       ${g.s && g.s.text ? `<div class="md">${md(g.s.text)}</div>` : ''}${g.s && dmView() && g.s.secret ? `<div class="secret md">${md(g.s.secret)}</div>` : ''}
       ${g.items.map(it => jwItemHtml(v, it)).join('') || '<p class="muted">Записів ще немає.</p>'}</section>`).join('') || `<p class="muted">${jw.q ? 'Нічого не знайдено.' : 'Журнал поки порожній.'}</p>`;
-  return `<div class="vhead jw-head"><div class="vtitle"><small class="vkind">${esc(v.name || '')}</small><h3>Журнал кампанії</h3></div>
+  return jwHead(tab) + `<div class="vtools">
     <div class="seg" role="group" aria-label="Групувати"><button class="btn small" data-act="jwMode" data-m="ses" aria-pressed="${jw.mode !== 'day'}">Сесії</button><button class="btn small" data-act="jwMode" data-m="day" aria-pressed="${jw.mode === 'day'}">Дні</button></div>
     <div class="jw-nav"><button class="btn small" data-act="jwStep" data-k="-1" title="Попередня">◀</button><select id="jwAt" aria-label="Перейти до">${opts}</select><button class="btn small" data-act="jwStep" data-k="1" title="Наступна">▶</button></div>
     <input type="search" id="jwQ" placeholder="Пошук…" value="${esc(jw.q || '')}">
-    ${dmView() ? '<button class="btn primary small" data-act="newEntry">+ Запис</button>' : ''}<button class="btn solid small" data-act="newNote">+ Нотатка</button>
-    <button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div>
-  <div class="vbody book"><nav class="toc" aria-label="Зміст"></nav><article class="page"><header class="page-title"><div class="vkind">${esc(v.name || '')}</div><h1>Журнал кампанії</h1><div class="orn">❦</div></header>${body}</article></div>`; }
+    <span class="spacer"></span>${dmView() ? '<button class="btn primary small" data-act="newEntry">+ Запис</button>' : ''}<button class="btn solid small" data-act="newNote">+ Нотатка</button></div>
+  ` + bookPage(v.name || '', 'Журнал кампанії', body); }
 function jwGroupFor(gs, day){ let best = gs.length ? gs[0].key : null; for (const g of gs) if (g.day != null && g.day <= day) best = g.key; return best; }
 function jwScrollTo(el, key, smooth){ const s = $(`.jw-group[data-g="${CSS.escape(key)}"]`, el), b = $('.vbody', el); if (s && b) b.scrollTo({top: s.getBoundingClientRect().top - b.getBoundingClientRect().top + b.scrollTop - 8, behavior: smooth ? 'smooth' : 'auto'}); }
 function mountJournalWin(el, fresh){

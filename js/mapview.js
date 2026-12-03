@@ -23,7 +23,7 @@ function mvInit(){
 function mvResize(){ MV.dpr = window.devicePixelRatio || 1; const r = MV.stage.getBoundingClientRect();
   MV.cv.width = Math.max(1, Math.round(r.width * MV.dpr)); MV.cv.height = Math.max(1, Math.round(r.height * MV.dpr));
   if (MV.auto) mvFit(); else mvDraw(); }
-function mvBottomPad(){ const t = $('#timeline'); return t && !t.hidden ? t.offsetHeight + 20 : 0; }
+function mvBottomPad(){ const b = $('#jBtn'); return b && b.offsetParent ? b.offsetHeight + 24 : 0; }   // кнопка «Журнал» унизу
 function mvFit(){ const r = MV.stage.getBoundingClientRect(); const pad = mvBottomPad(); const s = Math.max(.01, Math.min(r.width / W, (r.height - pad) / H) * .97);
   MV.s = s; MV.minS = s * .5; MV.ox = (r.width - W * s) / 2; MV.oy = Math.max(6, (r.height - pad - H * s) / 2); MV.auto = true; mvDraw(); }
 function mvLocal(e){ const r = MV.cv.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; }
@@ -170,7 +170,8 @@ function mvClick(sx, sy, pt){
   if (!MV.hasMap) return; const [x, y] = mvToWorld(sx, sy);
   if (MV.mode === 'route' && isDM()){ if (pt){ editTrackPoint(pt.id); return; } const hit = mvSnapPlace(x, y); const c = hit ? elCenter(V(), hit) : [x, y]; addTrackPoint(c, hit); return; }
   if (MV.mode === 'pin' && isDM()){ addPinAt(x, y); return; }
-  selectLoc(mvHit(x, y)); }
+  const hit = mvHit(x, y); if (hit && T.view && T.view.t === 'dossier'){ openView({t: 'dossier', id: hit, back: T.view.back}); return; }   // досьє відкрите — показати досьє клікнутого місця
+  selectLoc(hit); }
 
 // ---------- режими (для майстра) ----------
 function setMode(m){ MV.mode = m || 'view'; if (MV.mode !== 'view' && T.pov) setPov(false); const chip = $('#modeChip');

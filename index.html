@@ -8,13 +8,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Kurale&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=Ruslan+Display&family=Philosopher:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/tracker.css?v=10">
+<link rel="stylesheet" href="css/tracker.css?v=11">
 </head>
 <body>
 <div class="app" id="app" hidden>
   <header class="bar">
     <h1 id="campName" data-noi18n></h1>
-    <span class="role" id="roleBadge"></span>
+    <button class="role" id="roleBadge" type="button"></button>
     <div class="spacer"></div>
     <span class="status" id="status"></span>
     <button class="btn solid" id="povBtn" aria-pressed="false" title="Показати мапу й журнал так, як їх бачать гравці" hidden>Очима гравців</button>
@@ -26,16 +26,20 @@
     <div class="stage" id="stage">
       <canvas id="view"></canvas>
       <div class="empty" id="emptyMap" hidden></div>
+      <div class="hud-left"><div class="timeline" id="timeline"></div><nav class="chars" id="chars" aria-label="Персонажі"></nav></div>
       <div class="zoombox">
         <button class="btn solid" id="zoomIn" title="Наблизити" aria-label="Наблизити">+</button>
         <button class="btn solid" id="zoomOut" title="Віддалити" aria-label="Віддалити">−</button>
         <button class="btn solid" id="zoomFit" title="Уся мапа" aria-label="Уся мапа">⤢</button>
       </div>
       <div class="modechip" id="modeChip" hidden></div>
+      <button class="btn primary hud-journal" id="jBtn" data-act="journalWin" title="Журнал кампанії: хроніка, знання, роздатки">📖 Журнал</button>
+      <button class="hud-status" id="stBtn" data-act="statusWin" title="Статус загону: стосунки, проблеми, регіони, переваги">Статус</button>
       <div class="pop" id="pop" hidden></div>
-      <div class="timeline" id="timeline"></div>
       <div class="busy" id="busy">Малюю мапу…</div>
-      <button class="btn primary sidetoggle" id="sideBtn">Журнал</button>
+      <button class="btn primary sidetoggle" id="sideBtn">Панель</button>
+      <div class="viewer" id="viewer" hidden></div>
+      <div class="news" id="news" hidden></div>
     </div>
     <aside class="side" id="side">
       <nav class="tabs" id="tabs" role="tablist"></nav>
@@ -45,25 +49,25 @@
 </div>
 
 <div class="start" id="start" hidden></div>
-<div class="viewer" id="viewer" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- порядок важливий: класичні скрипти, спільний глобальний простір -->
-<script src="js/config.js?v=10"></script>
-<script src="js/editor-shim.js?v=10"></script>
-<script src="js/editor/core.js?v=10"></script>
-<script src="js/editor/render.js?v=10"></script>
-<script src="js/editor/nature.js?v=10"></script>
-<script src="js/editor/labels.js?v=10"></script>
-<script src="js/editor/generators.js?v=10"></script>
-<script src="js/util.js?v=10"></script>
-<script src="js/calendar.js?v=10"></script>
-<script src="js/model.js?v=10"></script>
-<script src="js/store.js?v=10"></script>
-<script src="js/mapview.js?v=10"></script>
-<script src="js/panels.js?v=10"></script>
-<script src="js/dialogs.js?v=10"></script>
-<script src="js/dossier.js?v=10"></script>
-<script src="js/app.js?v=10"></script>
+<script src="js/config.js?v=11"></script>
+<script src="js/editor-shim.js?v=11"></script>
+<script src="js/editor/core.js?v=11"></script>
+<script src="js/editor/render.js?v=11"></script>
+<script src="js/editor/nature.js?v=11"></script>
+<script src="js/editor/labels.js?v=11"></script>
+<script src="js/editor/generators.js?v=11"></script>
+<script src="js/util.js?v=11"></script>
+<script src="js/calendar.js?v=11"></script>
+<script src="js/model.js?v=11"></script>
+<script src="js/store.js?v=11"></script>
+<script src="js/mapview.js?v=11"></script>
+<script src="js/panels.js?v=11"></script>
+<script src="js/dialogs.js?v=11"></script>
+<script src="js/dossier.js?v=11"></script>
+<script src="js/hud.js?v=11"></script>
+<script src="js/app.js?v=11"></script>
 </body>
 </html>

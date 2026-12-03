@@ -22,12 +22,15 @@ function newCampaign(name){
     pins: [],           // мітки трекера: {id, x, y, type, size, label, hidden}
     calendar: cal,
     now: dateToDay(cal, 66, 0, 1),     // «сьогодні» в грі: 1 Лихоночі 66 ЕР
-    chars: [],          // {id, name, player, color, text, hidden}
+    chars: [],          // {id, name, player, color, text, img /* портрет: assets/… */, secret, hidden}
     parties: [{id: 'g1', name: 'Загін', color: PARTY_COLORS[0]}],
     track: [],          // точки маршруту: {id, party, day, seq, x, y, loc, note}
     sessions: [],       // {id, n, title, real, text, secret}
     entries: [],        // журнал: {id, day, session, title, text, locs[], chars[], docs[], hidden, secret}
-    docs: [],           // роздатки: {id, title, type:'text'|'image', text, file, src, day, loc, hidden, secret}
+    docs: [],           // роздатки: {id, title, type:'text'|'image', text, file, src, day, session, loc, hidden, secret}
+    lore: [],           // знання (вкладка журналу): {id:'k…', title, text, src /* assets/….md */, img, to: [id персонажів; порожньо — усім], hidden, secret}
+    news: [],           // газета: {id:'w…', title /* назва газети */, day, src /* зображення */, text, hidden}
+    status: [],         // статус загону: {id:'z…', kind:'relation'|'problem'|'region'|'perk', title, text, img, level /* -3…3 для relation */, who: [id персонажів; порожньо — загін], loc, hidden, secret}
   };
 }
 // Кампанії, створені ще зі звичайним календарем і без жодної дати, переходять на календар Сюзеренату (лише в майстра).
@@ -42,7 +45,7 @@ function upgradeCalendar(C){
 function migrateCampaign(C){
   C = C || {}; const d = newCampaign(C.name);
   for (const k in d){ if (C[k] === undefined || C[k] === null && k !== 'map') C[k] = d[k]; }
-  for (const k of ['pins', 'chars', 'parties', 'track', 'sessions', 'entries', 'docs']) if (!Array.isArray(C[k])) C[k] = [];
+  for (const k of ['pins', 'chars', 'parties', 'track', 'sessions', 'entries', 'docs', 'lore', 'news', 'status']) if (!Array.isArray(C[k])) C[k] = [];
   for (const k of ['vis', 'locs', 'pick']) if (!C[k] || typeof C[k] !== 'object' || Array.isArray(C[k])) C[k] = {};
   if (!C.parties.length) C.parties.push({id: 'g1', name: 'Загін', color: PARTY_COLORS[0]});
   for (const e of C.entries){ if (!Array.isArray(e.locs)) e.locs = []; if (!Array.isArray(e.chars)) e.chars = []; if (!Array.isArray(e.docs)) e.docs = []; }

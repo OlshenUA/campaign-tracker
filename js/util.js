@@ -41,12 +41,14 @@ async function compressImage(file, maxSide, q){
 }
 
 // ================= простий текст із розміткою =================
-// Абзаци через порожній рядок, # заголовок, > цитата, - список, **жирний**, *курсив*, посилання http(s).
+// Абзаци через порожній рядок, # заголовок, > цитата, - список, **жирний**, *курсив*, посилання http(s), ![підпис](файл) — зображення.
 function mdInline(s){
+  const imgs = [];   // ![підпис](assets/файл.jpg) — зображення в тексті
+  s = String(s).replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m, alt, src) => { imgs.push(`<img class="mdimg" src="${esc(typeof srcUrl === 'function' ? srcUrl(src.trim()) : src.trim())}" alt="${esc(alt)}" title="${esc(alt)}" loading="lazy">`); return '\u0000' + (imgs.length - 1) + '\u0000'; });
   s = esc(s);
   s = s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?![*\w])/g, '$1<i>$2</i>');
   s = s.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
-  return s;
+  return s.replace(/\u0000(\d+)\u0000/g, (m, i) => imgs[+i]);
 }
 function md(text){
   const blocks = String(text || '').replace(/\r/g, '').replace(/^(#{1,3}\s.*)$/gm, '\n$1\n').split(/\n\s*\n/); let out = '';   // заголовок — завжди окремий блок

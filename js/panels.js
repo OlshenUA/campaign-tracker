@@ -39,11 +39,14 @@ function entryHtml(v, en, o){ o = o || {}; const ses = sessionOf(v, en.session),
     ${chars || locs || docs ? `<div class="chips">${chars}${locs}${docs}</div>` : ''}
     ${en.text ? `<div class="md">${md(en.text)}</div>` : ''}
     ${dmv && en.secret ? `<div class="secret md">${md(en.secret)}</div>` : ''}</article>`; }
+// Хто написав: персонаж (n.char, з портретом) або підпис author.
+function noteAuthor(v, n){ const c = n.char && charOf(v, n.char); return c ? `<button class="nauthor" data-act="charSheet" data-id="${esc(c.id)}" title="Аркуш персонажа">${charFace(c, 'xs')}<b>${esc(c.name)}</b></button>` : `<b>${esc(n.author || 'Гравець')}</b>`; }
 function noteHtml(v, n, o){ o = o || {}; const mine = n.uid === store.uid, canDel = mine || isDM();
-  return `<div class="note ${mine ? 'mine' : ''} ${n.private ? 'private' : ''}"><div class="emeta"><b>${esc(n.author || 'Гравець')}</b>${n.day != null ? ` · <button class="link" data-act="goDay" data-day="${n.day}">${esc(fmtDay(v, n.day, true))}</button>` : ''} · <span title="Коли написано">${esc(fmtReal(n.updated || n.created))}</span>${n.private ? ' · <span class="badge">лише для мене</span>' : ''}
+  const meta = [o.noAuthor ? '' : noteAuthor(v, n), n.day != null ? `<button class="link" data-act="goDay" data-day="${n.day}">${esc(fmtDay(v, n.day, true))}</button>` : '', `<span title="Коли написано">${esc(fmtReal(n.updated || n.created))}</span>`].filter(Boolean).join(' · ');
+  return `<div class="note ${mine ? 'mine' : ''} ${n.private ? 'private' : ''}"><div class="emeta">${meta}${n.private ? ' · <span class="badge">лише для мене</span>' : ''}
     <span class="etools">${mine ? `<button class="btn small" data-act="editNote" data-id="${n.id}" data-priv="${n.private ? 1 : ''}" title="Змінити">✎</button>` : ''}${canDel ? `<button class="btn small" data-act="delNote" data-id="${n.id}" data-priv="${n.private ? 1 : ''}" title="Видалити">🗑</button>` : ''}</span></div>
     ${n.loc && !o.noLoc ? `<div class="chips">${locChip(v, n.loc)}</div>` : ''}<div class="md">${md(n.text)}</div></div>`; }
-function allNotes(){ const out = []; for (const id in T.notes || {}) out.push(Object.assign({id}, T.notes[id])); for (const id in T.mine || {}) out.push(Object.assign({id, private: true}, T.mine[id])); return out; }
+function allNotes(){ const out = []; for (const id in T.notes || {}) out.push(Object.assign({id}, T.notes[id])); for (const id in T.mine || {}){ const n = T.mine[id]; if (n && typeof n === 'object' && !n.quick) out.push(Object.assign({id, private: true}, n)); } return out; }
 
 // ---------- віконце місця ----------
 function locCard(id){
@@ -64,7 +67,9 @@ function renderPop(){ const pop = $('#pop'); if (!T.sel || !elById(V(), T.sel)){
   const st = pop.scrollTop; pop.innerHTML = locCard(T.sel); pop.hidden = false; pop.scrollTop = st; mvPlacePop(); }
 function selectLoc(id, focus){ const changedSel = id !== T.sel; T.sel = id || null; if (focus && id) mvFocus(id); renderPop(); if (changedSel) $('#pop').scrollTop = 0; mvDraw();
   if (T.tab === 'notes') renderTab(); }
-ACT.loc = d => { selectLoc(d.id, true); if (matchMedia('(max-width:860px)').matches) $('#side').classList.remove('open'); };
+// Місце з вікна (журнал, досьє, аркуш) — його досьє з поверненням назад; з панелі — віконце на мапі.
+ACT.loc = (d, el) => { if (el && el.closest('#viewer') && T.view){ const w = T.view, back = w.t === 'dossier' || w.t === 'doc' || w.t === 'img' ? w.back : w; openView({t: 'dossier', id: d.id, back}); return; }
+  selectLoc(d.id, true); if (matchMedia('(max-width:860px)').matches) $('#side').classList.remove('open'); };
 ACT.closePop = () => selectLoc(null);
 ACT.goDay = d => setDay(+d.day);
 
@@ -109,7 +114,7 @@ function tabNotes(){
   const v = V(); const opts = [['all', 'Усі нотатки'], ['mine', 'Мої'], ['private', 'Лише для мене']]; if (T.sel) opts.push(['here', 'Про «' + elName(v, T.sel) + '»']);
   if (T.nf === 'here' && !T.sel) T.nf = 'all';
   let h = `<div class="toolrow"><button class="btn primary small" data-act="newNote">+ Нотатка</button><select id="nf">${opts.map(([k, t]) => `<option value="${k}" ${T.nf === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
-    <p class="hint">Нотатки бачать усі в кімнаті, крім позначених «лише для мене».${isDM() ? '' : ' Підписано як: <b>' + esc(T.name) + '</b>.'}</p>`;
+    <p class="hint">Нотатки бачать усі в кімнаті, крім позначених «лише для мене».${isDM() ? '' : ' Підписано як: <b>' + esc(authorName()) + '</b>.'}</p>`;
   let ns = allNotes(); if (T.nf === 'mine') ns = ns.filter(n => n.uid === store.uid); if (T.nf === 'private') ns = ns.filter(n => n.private); if (T.nf === 'here') ns = ns.filter(n => n.loc === T.sel);
   ns.sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0));
   return h + (ns.map(n => noteHtml(v, n)).join('') || '<p class="hint">Нотаток ще немає.</p>'); }
@@ -120,7 +125,7 @@ function tabParty(){
   const v = V(), dmv = dmView();
   let h = `<h2>Персонажі ${dmv ? '<button class="btn solid small" data-act="editChar">+ Персонаж</button>' : ''}</h2>`;
   const cs = v.chars || [];
-  h += cs.length ? '<div class="list">' + cs.map(c => `<div class="li ${c.hidden && dmv ? 'hid' : ''}"><span class="swatch" style="background:${esc(c.color || '#888')}"></span><div class="grow" style="white-space:normal"><b>${esc(c.name)}</b>${c.player ? ` <span class="sub">· ${esc(c.player)}</span>` : ''}${c.text ? `<div class="md hint" style="margin:2px 0 0">${md(c.text)}</div>` : ''}</div>${dmv ? `<button class="btn small" data-act="editChar" data-id="${c.id}" title="Змінити">✎</button>` : ''}</div>`).join('') + '</div>'
+  h += cs.length ? '<div class="list">' + cs.map(c => `<div class="li ${c.hidden && dmv ? 'hid' : ''}">${charFace(c, 'sm')}<div class="grow" style="white-space:normal"><b>${esc(c.name)}</b>${c.player ? ` <span class="sub">· ${esc(c.player)}</span>` : ''}${c.text ? `<div class="md hint" style="margin:2px 0 0">${md(c.text)}</div>` : ''}</div>${dmv ? `<button class="btn small" data-act="editChar" data-id="${c.id}" title="Змінити">✎</button>` : ''}</div>`).join('') + '</div>'
     : `<p class="hint">${dmv ? 'Додай персонажів гравців, щоб позначати в записах, хто був у пригоді.' : 'Майстер ще не додав персонажів.'}</p>`;
   h += `<h2>Маршрути ${dmv ? '<button class="btn solid small" data-act="editParty">+ Загін</button>' : ''}</h2>`;
   for (const p of v.parties || []){ const pts = partyPts(v, p.id), at = partyAt(v, p.id, T.day);
