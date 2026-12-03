@@ -5,6 +5,7 @@
 // і встав сюди його конфіг (покроково — у SETUP.md). Цей конфіг не секретний: його бачить кожен відвідувач сайту,
 // а захищають дані правила з database.rules.json.
 const TRACKER_CONFIG = {
+  firebase: {
     apiKey: "AIzaSyA1kEosiYyQMCLp3ihaIns60LN0qUVC-as",
     authDomain: "campaign-tracker-447bc.firebaseapp.com",
     databaseURL: "https://campaign-tracker-447bc-default-rtdb.europe-west1.firebasedatabase.app",

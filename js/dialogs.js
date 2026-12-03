@@ -18,6 +18,14 @@ function tidy(o){ for (const k of ['secret', 'text', 'title', 'note']) if (o[k] 
 async function getFile(fid){ if (!fid) return null; if (T.files[fid]) return T.files[fid];
   try { const u = await store.get(roomPath(T.room, (isDM() ? 'dmfiles/' : 'pubfiles/') + fid)); if (u) T.files[fid] = u; return u; } catch (e){ console.warn(e); return null; } }
 async function putFile(url){ const fid = newId('f'); await store.set(roomPath(T.room, 'dmfiles/' + fid), url); T.files[fid] = url; return fid; }
+// Файл роздатки з репозиторію: шлях відносно сайту (assets/…) або повна адреса.
+function srcUrl(src){ src = String(src || '').trim(); if (!src) return ''; try { return new URL(src.replace(/^\/+/, ''), location.href).href; } catch (e){ return ''; } }
+async function docImage(d){ return d.src ? srcUrl(d.src) : getFile(d.file); }
+const _srcText = {};
+async function docText(d){ if (!d.src) return d.text || '';
+  const u = srcUrl(d.src); if (u in _srcText) return _srcText[u];
+  try { const r = await fetch(u, {cache: 'no-cache'}); if (!r.ok) throw new Error(r.status); return (_srcText[u] = await r.text()); }
+  catch (e){ console.warn(e); return null; } }
 function dropFile(fid){ if (!fid) return; delete T.files[fid]; store.remove(roomPath(T.room, 'dmfiles/' + fid)).catch(e => console.warn(e)); }
 
 // ---------- записи журналу ----------
@@ -133,12 +141,14 @@ ACT.doc = d => openDocViewer(d.id);
 ACT.closeViewer = () => { const v = $('#viewer'); v.hidden = true; v.innerHTML = ''; };
 function editDoc(id, preset){
   const C = T.C, old = id && C.docs.find(x => x.id === id); if (id && !old) return;
-  const d = old ? clone(old) : Object.assign({id: newId('h'), title: '', type: 'text', text: '', file: null, day: T.day, loc: T.sel && elById(C, T.sel) ? T.sel : null, hidden: true, secret: ''}, preset || {});
+  const d = old ? clone(old) : Object.assign({id: newId('h'), title: '', type: 'text', text: '', file: null, src: '', day: T.day, loc: T.sel && elById(C, T.sel) ? T.sel : null, hidden: true, secret: ''}, preset || {});
   if (preset && preset.loc === null && T.sel) d.loc = T.sel;
   let img = null; // новий data URL
   const body = `<label class="field"><span>Назва</span><input type="text" id="dTitle" value="${esc(d.title || '')}" placeholder="Напр.: Лист барона Вальда"></label>
     <div class="toolrow"><label class="check" style="margin:0"><input type="radio" name="dType" value="text" ${d.type !== 'image' ? 'checked' : ''}> Текст</label><label class="check" style="margin:0"><input type="radio" name="dType" value="image" ${d.type === 'image' ? 'checked' : ''}> Зображення</label></div>
-    <div id="dImgBox"><button type="button" class="btn solid small" id="dPick">Вибрати зображення…</button><img class="imgprev" id="dPrev" alt="" hidden><p class="hint">Стиснеться до 1800 px по довшій стороні (JPEG).</p></div>
+    <div id="dImgBox"><button type="button" class="btn solid small" id="dPick">Вибрати зображення…</button><img class="imgprev" id="dPrev" alt="" hidden><p class="hint">Стиснеться до 1800 px по довшій стороні (JPEG) і збережеться в базі. Або вкажи файл з репозиторію нижче.</p></div>
+    <label class="field"><span>Файл у репозиторії (необов'язково)</span><input type="text" id="dSrc" value="${esc(d.src || '')}" placeholder="assets/лист-барона.md або assets/мапа-шахти.jpg"></label>
+    <p class="hint">Поклади файл у теку <code>assets/</code> трекера й запуш. Текст — <code>.md</code> чи <code>.txt</code> (та сама розмітка, що й у журналі), зображення — будь-яке. Прихована роздатка гравцям не показується, але сам файл у публічному репозиторії може відкрити будь-хто, хто знає шлях, — давай таємним файлам неочевидні назви.</p>
     <label class="field"><span id="dTextLbl">Текст роздатки</span><textarea id="dText" rows="9">${esc(d.text || '')}</textarea></label>
     <div class="row"><div class="field"><span>Коли знайдено</span>${dateInput(C, 'dDay', d.day ?? T.day)}</div><label class="field"><span>Де знайдено</span><select id="dLoc">${locSelectOptions(C, '— не вказано —', d.loc)}</select></label></div>
     <label class="field secret"><span>Таємне — лише майстер</span><textarea id="dSecret" rows="2">${esc(d.secret || '')}</textarea></label>
@@ -149,26 +159,33 @@ function editDoc(id, preset){
       {label: 'Скасувати'},
       {label: 'Зберегти', primary: true, onClick: async dlg => {
         const type = ($('input[name=dType]:checked', dlg.el) || {}).value || 'text', day = readDateInput(C, 'dDay', dlg.el);
-        if (type === 'image' && !img && !d.file){ toast('Вибери зображення'); return false; }
-        Object.assign(d, {type, title: val(dlg, '#dTitle').trim(), text: val(dlg, '#dText').trim(), day, loc: val(dlg, '#dLoc') || null, secret: val(dlg, '#dSecret').trim(), hidden: !checked(dlg, '#dFound')});
+        const src = val(dlg, '#dSrc').trim().replace(/^\/+/, '');
+        if (type === 'image' && !img && !d.file && !src){ toast('Вибери зображення або вкажи файл'); return false; }
+        Object.assign(d, {type, title: val(dlg, '#dTitle').trim(), text: val(dlg, '#dText').trim(), day, loc: val(dlg, '#dLoc') || null, secret: val(dlg, '#dSecret').trim(), hidden: !checked(dlg, '#dFound'), src});
         if (!d.title){ toast('Дай роздатці назву'); return false; }
-        if (type === 'image' && img){ const fid = await putFile(img); if (d.file && d.file !== fid) dropFile(d.file); d.file = fid; }
-        if (type === 'text' && d.file){ dropFile(d.file); d.file = null; }
-        tidy(d); if (!d.file) delete d.file; if (!d.hidden) delete d.hidden;
+        if (type === 'image' && img && !src){ const fid = await putFile(img); if (d.file && d.file !== fid) dropFile(d.file); d.file = fid; }
+        if ((type === 'text' || src) && d.file){ dropFile(d.file); d.file = null; }
+        if (src) delete _srcText[srcUrl(src)];
+        tidy(d); if (!d.file) delete d.file; if (!d.src) delete d.src; if (!d.hidden) delete d.hidden;
         if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, d); } else C.docs.push(d); changed(); }}],
-    onMount(dlg){ const sync = () => { const im = ($('input[name=dType]:checked', dlg.el) || {}).value === 'image'; $('#dImgBox', dlg.el).hidden = !im; $('#dTextLbl', dlg.el).textContent = im ? 'Підпис або транскрипція (необов\'язково)' : 'Текст роздатки'; };
+    onMount(dlg){ const prev = $('#dPrev', dlg.el); const sync = () => { const im = ($('input[name=dType]:checked', dlg.el) || {}).value === 'image'; $('#dImgBox', dlg.el).hidden = !im; const hasSrc = !!$('#dSrc', dlg.el).value.trim();
+        $('#dTextLbl', dlg.el).textContent = im ? 'Підпис або транскрипція (необов\'язково)' : hasSrc ? 'Текст (не потрібен: береться з файлу)' : 'Текст роздатки'; };
+      $('#dSrc', dlg.el).addEventListener('input', sync);
+      $('#dSrc', dlg.el).addEventListener('change', () => { const s = $('#dSrc', dlg.el).value.trim(); if (s && /\.(jpe?g|png|webp|gif|avif|svg)$/i.test(s)){ img = null; prev.src = srcUrl(s); prev.hidden = false; } });
       $$('input[name=dType]', dlg.el).forEach(r => r.addEventListener('change', sync)); sync();
-      const prev = $('#dPrev', dlg.el); if (d.file) getFile(d.file).then(u => { if (u && !img){ prev.src = u; prev.hidden = false; } });
-      $('#dPick', dlg.el).addEventListener('click', async () => { const f = await pickFile('image/*'); if (!f) return; try { img = await compressImage(f); prev.src = img; prev.hidden = false; if (!$('#dTitle', dlg.el).value) $('#dTitle', dlg.el).value = f.name.replace(/\.[^.]+$/, ''); } catch (e){ toast(e.message); } }); } }); }
+      if (d.src && d.type === 'image'){ prev.src = srcUrl(d.src); prev.hidden = false; } else if (d.file) getFile(d.file).then(u => { if (u && !img){ prev.src = u; prev.hidden = false; } });
+      $('#dPick', dlg.el).addEventListener('click', async () => { const f = await pickFile('image/*'); if (!f) return; try { img = await compressImage(f); prev.src = img; prev.hidden = false; $('#dSrc', dlg.el).value = ''; if (!$('#dTitle', dlg.el).value) $('#dTitle', dlg.el).value = f.name.replace(/\.[^.]+$/, ''); } catch (e){ toast(e.message); } }); } }); }
 async function openDocViewer(id){
   const v = V(), d = docOf(v, id); if (!d) return; const dmv = dmView(), el = $('#viewer');
   const refs = (v.entries || []).filter(en => (en.docs || []).includes(id)).sort(byDay);
   const meta = [d.day != null ? fmtDay(v, d.day) : '', d.loc && elById(v, d.loc) ? elName(v, d.loc) : ''].filter(Boolean).join(' · ');
   const foot = `<div class="vfoot">${d.loc && elById(v, d.loc) ? `<div class="chips">${locChip(v, d.loc)}</div>` : ''}${refs.length ? `<p class="muted">Згадується в журналі:</p>${refs.map(en => entryHtml(v, en)).join('')}` : ''}${dmv && d.secret ? `<div class="secret md">${md(d.secret)}</div>` : ''}${dmv && d.hidden ? '<p class="sec">Гравці цю роздатку ще не бачать.</p>' : ''}</div>`;
   el.innerHTML = `<div class="vhead"><h3>${esc(d.title || 'Без назви')}</h3><span class="vmeta">${esc(meta)}</span>${dmv ? `<button class="btn solid small" data-act="editDoc" data-id="${d.id}">✎ Змінити</button>` : ''}<button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div>
-    <div class="vbody" id="vBody">${d.type === 'image' ? '<p class="muted">Завантаження…</p>' : `<div style="width:100%;max-width:720px"><div class="letter md">${md(d.text) || '<p><i>порожньо</i></p>'}</div>${foot}</div>`}</div>`;
+    <div class="vbody" id="vBody">${d.type === 'image' || d.src ? '<p class="muted">Завантаження…</p>' : `<div style="width:100%;max-width:720px"><div class="letter md">${md(d.text) || '<p><i>порожньо</i></p>'}</div>${foot}</div>`}</div>`;
   el.hidden = false;
-  if (d.type === 'image'){ const u = await getFile(d.file); const b = $('#vBody', el); if (!b) return;
+  if (d.type !== 'image' && d.src){ const t = await docText(d); const b = $('#vBody', el); if (!b) return;
+    b.innerHTML = t == null ? `<p class="muted">Не вдалося завантажити файл «${esc(d.src)}».</p>` : `<div style="width:100%;max-width:720px"><div class="letter md">${md(t) || '<p><i>порожньо</i></p>'}</div>${foot}</div>`; }
+  if (d.type === 'image'){ const u = await docImage(d); const b = $('#vBody', el); if (!b) return;
     b.innerHTML = u ? `<div style="display:flex;flex-direction:column;align-items:center;gap:12px;max-width:100%"><img src="${u}" alt="${esc(d.title || '')}" id="vImg" title="Клік — збільшити">${d.text ? `<div class="letter md" style="font-size:17px;padding:18px 24px">${md(d.text)}</div>` : ''}${foot}</div>` : '<p class="muted">Не вдалося завантажити зображення.</p>';
     const im = $('#vImg', b); if (im) im.addEventListener('click', () => b.classList.toggle('zoom')); b.classList.add('img'); } }
 

@@ -26,7 +26,7 @@ function newCampaign(name){
     track: [],          // точки маршруту: {id, party, day, seq, x, y, loc, note}
     sessions: [],       // {id, n, title, real, text, secret}
     entries: [],        // журнал: {id, day, session, title, text, locs[], chars[], docs[], hidden, secret}
-    docs: [],           // роздатки: {id, title, type:'text'|'image', text, file, day, loc, hidden, secret}
+    docs: [],           // роздатки: {id, title, type:'text'|'image', text, file, src, day, loc, hidden, secret}
   };
 }
 function migrateCampaign(C){

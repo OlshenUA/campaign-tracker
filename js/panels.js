@@ -102,10 +102,10 @@ function tabDocs(){
   const v = V(), dmv = dmView(); const ds = (v.docs || []).slice().sort(byDay);
   let h = dmv ? `<div class="toolrow"><button class="btn primary small" data-act="newDoc" data-type="text">+ Текст</button><button class="btn primary small" data-act="newDoc" data-type="image">+ Зображення</button></div><p class="hint">Нові роздатки приховані, доки не позначиш «Гравці вже знайшли».</p>` : '';
   if (!ds.length) return h + `<p class="hint">${dmv ? 'Роздаток ще немає.' : 'Загін ще нічого не знайшов.'}</p>`;
-  h += '<div class="docs">' + ds.map(d => `<button class="doc ${d.hidden ? 'hid' : ''}" data-act="doc" data-id="${d.id}"><div class="thumb" ${d.type === 'image' ? `data-thumb="${esc(d.file || '')}"` : ''}>${d.type === 'image' ? '' : esc(String(d.text || '').slice(0, 140))}</div>
+  h += '<div class="docs">' + ds.map(d => `<button class="doc ${d.hidden ? 'hid' : ''}" data-act="doc" data-id="${d.id}"><div class="thumb" ${d.type === 'image' ? `data-thumb="${d.id}"` : ''}>${d.type === 'image' ? '' : esc(String(d.text || (d.src ? '📄 ' + d.src : '')).slice(0, 140))}</div>
     <b>${esc(d.title || 'Без назви')}</b><small>${d.day != null ? esc(fmtDay(v, d.day, true)) : ''}${d.loc && elById(v, d.loc) ? ' · ' + esc(elName(v, d.loc)) : ''}${d.hidden && dmv ? ' · <span class="sec">не знайдено</span>' : ''}</small></button>`).join('') + '</div>';
   return h; }
-function mountDocs(b){ $$('[data-thumb]', b).forEach(el => { const f = el.dataset.thumb; if (f) getFile(f).then(u => { if (u) el.style.backgroundImage = `url("${u}")`; }); }); }
+function mountDocs(b){ const v = V(); $$('[data-thumb]', b).forEach(el => { const d = docOf(v, el.dataset.thumb); if (d) docImage(d).then(u => { if (u) el.style.backgroundImage = `url("${u}")`; }); }); }
 
 // ---------- нотатки ----------
 function tabNotes(){

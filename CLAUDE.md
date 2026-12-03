@@ -24,6 +24,7 @@
 - **Календар** (`calendar.js`): дата всюди — ціле число дня (`day`, 0 = 1-й день 1-го місяця 1-го року). Місяці з родовим відмінком (`gen`) для «12 березня». Форма дати — `dateInput()` / `readDateInput()`.
 - **Дії з розмітки**: `data-act="назва"` → `ACT[назва](dataset, el, e)` (`panels.js`). Діалоги — `openDialog({title, body, buttons, onMount})` (`util.js`).
 - Текст записів — проста розмітка `md()`: абзаци, `#`, `>`, `-`, `**жирний**`, `*курсив*`, посилання.
+- **Роздатки з репозиторію**: майстер кладе великі тексти (`.md`/`.txt`) і зображення в `assets/` і пушить; у роздатці поле `src` (`srcUrl`, `docImage`, `docText` у `dialogs.js`). Репо публічне: прихована роздатка не публікується, але файл доступний за прямим шляхом. Гравці пишуть лише текстові нотатки.
 - Бібліотека редактора читається напряму з `localStorage` (`suzerain-maps-v1:index`, `…:map:<id>`, `…:thumb:<id>`) — працює, коли трекер і редактор на одному origin (`olshenua.github.io`). Свої ключі трекера — з префіксом `suzerain-tracker-v1:`.
 
 ### Модель даних кампанії (`C`)
@@ -35,7 +36,7 @@
   chars: [{id:'c…', name, player, color, text, secret, hidden}], parties: [{id:'g…', name, color}],
   track: [{id:'t…', party, day, seq, x, y, loc, note}], sessions: [{id:'n…', n, title, real /* YYYY-MM-DD */, text, secret}],
   entries: [{id:'e…', day, session, title, text, locs: [], chars: [], docs: [], hidden, secret}],
-  docs: [{id:'h…', title, type: 'text'|'image', text, file, day, loc, hidden, secret}] }
+  docs: [{id:'h…', title, type: 'text'|'image', text, file /* id у dmfiles */, src /* файл з репо: assets/… */, day, loc, hidden, secret}] }
 ```
 Нотатки — не в `C`: `rooms/<код>/notes/<id>` і `mine/<uid>/<id>`, `{uid, author, text, loc, day, created, updated}`.
 Id місця — це id елемента мапи редактора (`s…` фігури, `d…` штампи й тексти) або мітки трекера (`p…`). Редактор id не змінює, тому «Оновити мапу» зберігає прив'язки.
