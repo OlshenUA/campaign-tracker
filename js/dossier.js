@@ -53,7 +53,7 @@ function renderView(){
   const key = viewKey(w), a = document.activeElement;
   if (a && a.id === 'quickT' && el.contains(a) && el.dataset.view === key) return;   // не перемальовувати, поки гравець пише швидкі нотатки
   const body = $('.vbody', el), st = body ? body.scrollTop : 0, fresh = el.hidden || el.dataset.view !== key;
-  if (el.hidden || /\bout-/.test(el.className) || !el.classList.contains('float')) T.viewAnim = 'in-' + viewDir(w);   // щойно з'являється — виїжджає
+  if (el.hidden || /\bout-/.test(el.className)) T.viewAnim = 'in-' + viewDir(w);   // з роздатки назад — без анімації   // щойно з'являється — виїжджає
   const html = w.t === 'dossier' ? dossierHtml(w.id) : w.t === 'char' ? charSheetHtml(w.id) : w.t === 'status' ? statusHtml() : journalWinHtml(); if (html == null){ closeAllViews(); return; }
   el.className = 'viewer float' + (T.viewAnim ? ' ' + T.viewAnim : ''); if (T.viewAnim){ const a = T.viewAnim; setTimeout(() => { el.classList.remove(a); if (T.viewAnim === a) T.viewAnim = null; }, 380); } el.innerHTML = html; el.dataset.view = key; el.hidden = false; const b = $('.vbody', el);
   mountDocs(el); mountToc(el); if (w.t === 'char') mountCharSheet(el);

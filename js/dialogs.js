@@ -204,8 +204,8 @@ async function openDocViewer(id){
 
 // ---------- нотатки ----------
 ACT.newNote = d => d.about ? editNote(null, true, {loc: null, day: null, about: d.about}) : editNote(null, false, d.free ? {loc: null, day: null} : {loc: d.loc || T.sel || null});
-ACT.editNote = d => editNote(d.id, !!d.priv);
-ACT.delNote = async d => { if (!(await confirmDialog('Видалити нотатку?', 'Видалити', true))) return; const p = d.priv ? `mine/${store.uid}/${d.id}` : `notes/${d.id}`;
+ACT.editNote = d => { const n = (d.priv ? T.mine : T.notes)[d.id]; if (n && !myNote(n)) return toast('Це нотатка іншого персонажа'); editNote(d.id, !!d.priv); };
+ACT.delNote = async d => { const n = (d.priv ? T.mine : T.notes)[d.id]; if (n && !myNote(n) && !isDM()) return toast('Це нотатка іншого персонажа'); if (!(await confirmDialog('Видалити нотатку?', 'Видалити', true))) return; const p = d.priv ? `mine/${store.uid}/${d.id}` : `notes/${d.id}`;
   try { await store.remove(roomPath(T.room, p)); } catch (e){ toast('Не вдалося видалити: ' + e.message); } };
 function editNote(id, priv, preset){
   const v = V(), src = priv ? T.mine : T.notes, old = id && src[id]; if (id && !old) return;
@@ -213,7 +213,7 @@ function editNote(id, priv, preset){
   const body = `<label class="field"><span>Нотатка</span><textarea id="nT" rows="6" placeholder="Підозри, плани, кого розпитати, що купити…">${esc(n.text)}</textarea></label>
     <label class="field"><span>Місце (необов'язково)</span><select id="nL">${locSelectOptions(v, '— без місця —', n.loc)}</select></label>
     <label class="check"><input type="checkbox" id="nDo" ${n.day != null ? 'checked' : ''}> Прив'язати до дати в грі</label><div class="field" id="nDayBox">${dateInput(v, 'nD', n.day ?? T.day)}</div>
-    <label class="check"><input type="checkbox" id="nP" ${priv ? 'checked' : ''}> Лише для мене (інші не побачать)</label>`;
+    <label class="check"><input type="checkbox" id="nP" ${priv ? 'checked' : ''}> Лише для мене (навіть майстер не побачить)</label>`;
   const ab = n.about && charOf(v, n.about), who = ab ? 'про ' + ab.name : old ? (charOf(v, old.char) || {}).name || old.author : authorName();
   openDialog({title: (old ? 'Нотатка' : 'Нова нотатка') + (who ? ' · ' + who : ''), body,
     buttons: [{label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: async dlg => {
@@ -372,7 +372,7 @@ ACT.help = () => alertDialog('Як користуватися', `
   <li>Таймлайн ліворуч згори: перемикай дату (◀ ▶ — день, ⏮ ⏭ — подія) і дивись, де тоді був загін. Клавіші ← → (з Shift — до події).</li>
   <li>Під ним — персонажі. Клік — аркуш персонажа: його нотатки, а на своєму ще «Швидкі нотатки», які бачиш лише ти. Свого персонажа змінюєш кліком по імені вгорі.</li>
   <li>«📖 Журнал» унизу: Хроніка (усе за сесіями чи днями), Знання від майстра, Роздатки. «Статус» праворуч — стосунки, проблеми, регіони й переваги загону. Газета виїжджає зі стрілки згори.</li>
-  <li>Нотатки може писати кожен, вони підписані персонажем; «лише для мене» не бачить ніхто інший.</li>
+  <li>Нотатки може писати кожен, вони підписані персонажем. Нотатку бачать лише її автор і майстер, «лише для мене» — тільки автор. Роздатки, знання й статус окремого персонажа бачить лише він.</li>
   <li>Мапу тягни мишкою чи пальцем, масштаб — колесо або два пальці.</li></ul>
   ${isDM() ? `<h4 class="hint">Майстру</h4><ul class="md" style="padding-left:1.2em">
   <li>Око у віконці місця або вкладка «Видимість» — сховати від гравців чи показати. Приховане на твоїй мапі заштриховане фіолетовим. Клавіша H — сховати/показати вибране.</li>

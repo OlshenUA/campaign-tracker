@@ -58,21 +58,21 @@ const partySize = v => (v.chars || []).filter(c => !c.hidden).length;
 const personal = (v, list, id) => Array.isArray(list) && list.includes(id) && list.length < partySize(v);
 function quickText(id){ return T.quick[id] ?? ((T.mine || {})[quickKey(id)] || {}).text ?? ''; }
 function charSheetHtml(id){
-  const v = V(), c = charOf(v, id); if (!c) return null; const dmv = dmView(), me = !isDM() && T.charId === id;
+  const v = V(), c = charOf(v, id); if (!c) return null; const dmv = dmView(), me = !isDM() && T.charId === id, full = dmv || me;   // чуже особисте гравцям не показуємо
   const ns = allNotes().filter(n => n.char === id && (!n.about || n.about === id)).sort((a, b) => (b.created || 0) - (a.created || 0));
   const mineAbout = me ? [] : allNotes().filter(n => n.about === id && n.uid === store.uid).sort((a, b) => (b.created || 0) - (a.created || 0));
   const st = (v.status || []).filter(s => personal(v, s.who, id)), lore = loreFor(v).filter(l => personal(v, l.to, id));
   const es = (v.entries || []).filter(en => personal(v, en.chars, id)).sort(byDay), ds = (v.docs || []).filter(d => personal(v, d.chars, id)).sort(byDay);
   let ch = '';
   if (me) ch += chapter('quick', 'Швидкі нотатки', `<textarea id="quickT" class="quick" rows="8" placeholder="Що завгодно: імена, підозри, борги, список покупок…">${esc(quickText(id))}</textarea><p class="muted qs" id="quickS">Зберігається само. Бачиш лише ти, на цьому пристрої.</p>`);
-  ch += chapter('notes', 'Нотатки', ns.map(n => noteHtml(v, n, {noAuthor: true})).join('') || `<p class="muted">${me ? 'Ще немає. Нотатку можна прив\'язати до місця чи дати — або ні.' : 'Цей персонаж ще нічого не записав.'}</p>`,
+  if (full) ch += chapter('notes', 'Нотатки', ns.map(n => noteHtml(v, n, {noAuthor: true})).join('') || `<p class="muted">${me ? 'Ще немає. Нотатку можна прив\'язати до місця чи дати — або ні.' : 'Цей персонаж ще нічого не записав.'}</p>`,
     {tools: me ? ' <button class="btn solid small" data-act="newNote" data-free="1">+ Нотатка</button>' : ''});
   if (!me) ch += chapter('about', 'Мої нотатки про ' + c.name, mineAbout.map(n => noteHtml(v, n, {noAbout: true})).join('') || '<p class="muted">Бачиш лише ти: що думаєш про цього персонажа, що він казав, у чому підозрюєш.</p>',
     {tools: ` <button class="btn solid small" data-act="newNote" data-about="${esc(id)}">+ Нотатка</button>`});
-  if (es.length) ch += chapter('log', 'Журнал', es.map(en => entryHtml(v, en, {later: true})).join(''), {sub: 'лише з ' + (me ? 'тобою' : 'цим персонажем') + ', не з усім загоном'});
-  if (st.length) ch += chapter('status', 'Статус', st.map(s => statusItemHtml(v, s)).join(''));
-  if (ds.length) ch += chapter('docs', 'Роздатки', docGrid(v, ds));
-  if (lore.length) ch += chapter('lore', 'Знання', `<div class="chips">${lore.map(l => `<button class="chip" data-act="loreOpen" data-id="${esc(l.id)}">📜 ${esc(l.title || 'Без назви')}</button>`).join('')}</div>`);
+  if (full && es.length) ch += chapter('log', 'Журнал', es.map(en => entryHtml(v, en, {later: true})).join(''), {sub: 'лише з ' + (me ? 'тобою' : 'цим персонажем') + ', не з усім загоном'});
+  if (full && st.length) ch += chapter('status', 'Статус', st.map(s => statusItemHtml(v, s)).join(''));
+  if (full && ds.length) ch += chapter('docs', 'Роздатки', docGrid(v, ds));
+  if (full && lore.length) ch += chapter('lore', 'Знання', `<div class="chips">${lore.map(l => `<button class="chip" data-act="loreOpen" data-id="${esc(l.id)}">📜 ${esc(l.title || 'Без назви')}</button>`).join('')}</div>`);
   if (dmv && c.secret) ch += chapter('secret', 'Таємне', `<div class="secret md">${md(c.secret)}</div>`);
   return `<div class="vhead"><div class="vtitle"><small class="vkind">Персонаж</small><h3>${esc(c.name)}</h3></div>
     ${dmv ? `<button class="btn solid small" data-act="editChar" data-id="${esc(id)}">✎ Персонаж</button>` : ''}${!isDM() && !me ? `<button class="btn solid small" data-act="playAs" data-id="${esc(id)}" title="Підписувати мої нотатки цим персонажем">🎭 Це мій персонаж</button>` : ''}

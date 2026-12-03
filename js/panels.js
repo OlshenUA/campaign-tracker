@@ -48,12 +48,15 @@ function entryHtml(v, en, o){ o = o || {}; const ses = sessionOf(v, en.session),
     ${dmv && en.secret ? `<div class="secret md">${md(en.secret)}</div>` : ''}</article>`; }
 // Хто написав: персонаж (n.char, з портретом) або підпис author.
 function noteAuthor(v, n){ const c = n.char && charOf(v, n.char); return c ? `<button class="nauthor" data-act="charSheet" data-id="${esc(c.id)}" title="Аркуш персонажа">${charFace(c, 'xs')}<b>${esc(c.name)}</b></button>` : `<b>${esc(n.author || 'Гравець')}</b>`; }
-function noteHtml(v, n, o){ o = o || {}; const mine = n.uid === store.uid, canDel = mine || isDM();
+function noteHtml(v, n, o){ o = o || {}; const mine = myNote(n), canDel = mine || isDM();
   const meta = [o.noAuthor ? '' : noteAuthor(v, n), n.day != null ? `<button class="link" data-act="goDay" data-day="${n.day}">${esc(fmtDay(v, n.day, true))}</button>` : '', `<span title="Коли написано">${esc(fmtReal(n.updated || n.created))}</span>`, n.about && !o.noAbout && charOf(v, n.about) ? 'про ' + esc(charOf(v, n.about).name) : ''].filter(Boolean).join(' · ');
   return `<div class="note ${mine ? 'mine' : ''} ${n.private ? 'private' : ''}"><div class="emeta">${meta}${n.private ? ' · <span class="badge">лише для мене</span>' : ''}
     <span class="etools">${mine ? `<button class="btn small" data-act="editNote" data-id="${n.id}" data-priv="${n.private ? 1 : ''}" title="Змінити">✎</button>` : ''}${canDel ? `<button class="btn small" data-act="delNote" data-id="${n.id}" data-priv="${n.private ? 1 : ''}" title="Видалити">🗑</button>` : ''}</span></div>
     ${n.loc && !o.noLoc ? `<div class="chips">${locChip(v, n.loc)}</div>` : ''}<div class="md">${md(n.text)}</div></div>`; }
-function allNotes(){ const out = []; for (const id in T.notes || {}){ const n = T.notes[id]; if (n && typeof n === 'object' && !n.desc) out.push(Object.assign({id}, n)); } for (const id in T.mine || {}){ const n = T.mine[id]; if (n && typeof n === 'object' && !n.quick) out.push(Object.assign({id, private: true}, n)); } return out; }
+// Чия нотатка: цього пристрою, або того самого персонажа (з іншого пристрою). Чужі гравцям не показуються і не редагуються.
+const myNote = n => n.uid === store.uid && (isDM() || !n.char || !T.charId || n.char === T.charId);
+const seeNote = n => isDM() || (n.char ? n.char === T.charId : n.uid === store.uid);
+function allNotes(){ const out = []; for (const id in T.notes || {}){ const n = T.notes[id]; if (n && typeof n === 'object' && !n.desc && seeNote(n)) out.push(Object.assign({id}, n)); } for (const id in T.mine || {}){ const n = T.mine[id]; if (n && typeof n === 'object' && !n.quick && seeNote(n)) out.push(Object.assign({id, private: true}, n)); } return out; }
 
 // ---------- віконце місця ----------
 function locCard(id){
@@ -121,7 +124,7 @@ function tabNotes(){
   const v = V(); const opts = [['all', 'Усі нотатки'], ['mine', 'Мої'], ['private', 'Лише для мене']]; if (T.sel) opts.push(['here', 'Про «' + elName(v, T.sel) + '»']);
   if (T.nf === 'here' && !T.sel) T.nf = 'all';
   let h = `<div class="toolrow"><button class="btn primary small" data-act="newNote">+ Нотатка</button><select id="nf">${opts.map(([k, t]) => `<option value="${k}" ${T.nf === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
-    <p class="hint">Нотатки бачать усі в кімнаті, крім позначених «лише для мене».${isDM() ? '' : ' Підписано як: <b>' + esc(authorName()) + '</b>.'}</p>`;
+    <p class="hint">Нотатку гравця бачать він сам і майстер; «лише для мене» — тільки автор.${isDM() ? '' : ' Підписано як: <b>' + esc(authorName()) + '</b>.'}</p>`;
   let ns = allNotes(); if (T.nf === 'mine') ns = ns.filter(n => n.uid === store.uid); if (T.nf === 'private') ns = ns.filter(n => n.private); if (T.nf === 'here') ns = ns.filter(n => n.loc === T.sel);
   ns.sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0));
   return h + (ns.map(n => noteHtml(v, n)).join('') || '<p class="hint">Нотаток ще немає.</p>'); }

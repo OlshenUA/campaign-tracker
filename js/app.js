@@ -13,7 +13,14 @@ const T = {
 };
 const EMPTY_VIEW = migrateCampaign({name: ''});
 const isDM = () => T.role === 'dm';
-function V(){ if (!isDM()) return T.P || EMPTY_VIEW; if (!T.pov) return T.C; return T.pubCache || (T.pubCache = migrateCampaign(derivePublic(T.C))); }
+// Гравець бачить особисте лише свого персонажа: роздатки, статус і знання, що стосуються не всього загону, а інших персонажів, сховано.
+// (Це фільтр в інтерфейсі: дані pub однакові для всіх гравців.)
+let _pv = null;
+function playerView(){ const P = T.P, ch = T.charId; if (!P) return EMPTY_VIEW; if (_pv && _pv.P === P && _pv.ch === ch) return _pv.v;
+  const n = (P.chars || []).filter(c => !c.hidden).length, ok = l => !Array.isArray(l) || !l.length || l.length >= n || (!!ch && l.includes(ch));
+  const v = Object.assign({}, P, {docs: (P.docs || []).filter(d => ok(d.chars)), status: (P.status || []).filter(s => ok(s.who)), lore: (P.lore || []).filter(l => !Array.isArray(l.to) || !l.to.length || (!!ch && l.to.includes(ch)))});
+  _pv = {P, ch, v}; return v; }
+function V(){ if (!isDM()) return playerView(); if (!T.pov) return T.C; return T.pubCache || (T.pubCache = migrateCampaign(derivePublic(T.C))); }
 function roomLink(){ return location.origin + location.pathname + '#' + T.room; }
 function setStatus(s, err){ const el = $('#status'); el.textContent = s || ''; el.classList.toggle('err', !!err); }
 
