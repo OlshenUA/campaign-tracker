@@ -284,10 +284,10 @@ ACT.calendar = () => {
 // ---------- імпорт мапи ----------
 function editorLibrary(){ try { const l = JSON.parse(localStorage.getItem('suzerain-maps-v1:index') || '[]'); return Array.isArray(l) ? l.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)) : []; } catch (e){ return []; } }
 ACT.importMap = () => {
-  const C = T.C, lib = editorLibrary(); let picked = null;
+  const C = T.C, cur = C.mapSrc && C.mapSrc.lib, lib = editorLibrary().sort((a, b) => (b.id === cur) - (a.id === cur)); let picked = null, pickedLib = null;
   const body = `${C.map ? '<p class="hint">Мапу буде замінено новою версією. Видимість, описи, записи й маршрути прив\'язані до id елементів — редактор їх не змінює, тож усе збережеться для того, що лишилося на мапі.</p>' : ''}
     <h4 class="hint" style="margin:6px 0">З редактора в цьому браузері</h4>
-    ${lib.length ? lib.map(m => { let th = ''; try { th = localStorage.getItem('suzerain-maps-v1:thumb:' + m.id) || ''; } catch (e){} return `<button type="button" class="pickrow" data-lib="${esc(m.id)}">${th ? `<img src="${esc(th)}" alt="">` : '<img alt="">'}<span class="grow" data-noi18n>${esc(m.name || 'Без назви')}<small>${m.W || '?'}×${m.H || '?'}${m.updated ? ' · ' + esc(fmtReal(m.updated)) : ''}</small></span></button>`; }).join('')
+    ${lib.length ? lib.map(m => { let th = ''; try { th = localStorage.getItem('suzerain-maps-v1:thumb:' + m.id) || ''; } catch (e){} return `<button type="button" class="pickrow" data-lib="${esc(m.id)}">${th ? `<img src="${esc(th)}" alt="">` : '<img alt="">'}<span class="grow" data-noi18n>${esc(m.name || 'Без назви')}${m.id === cur ? ' <b class="sec">← поточна</b>' : ''}<small>${m.W || '?'}×${m.H || '?'}${m.updated ? ' · ' + esc(fmtReal(m.updated)) : ''}</small></span></button>`; }).join('')
       : `<p class="hint">Не знайдено. Мапи редактора видно тут, коли редактор і трекер відкриті з одного сайту (обидва на olshenua.github.io). Інакше збережи мапу в редакторі кнопкою «Зберегти» (.json) і вибери файл.</p>`}
     <h4 class="hint" style="margin:12px 0 6px">Інші джерела</h4>
     <button type="button" class="pickrow" data-src="file">📄 <span class="grow">Файл .json з редактора…</span></button>
@@ -296,19 +296,64 @@ ACT.importMap = () => {
     ${C.map ? `<label class="check"><input type="checkbox" id="imNew" checked> Нове на мапі (чого не було в попередній версії) — одразу сховати від гравців</label>` : `<label class="check"><input type="checkbox" id="imHide" checked> Сховати від гравців усе, крім природи й води — відкриватимеш місця поступово</label>`}`;
   openDialog({title: C.map ? 'Оновити мапу' : 'Завантажити мапу', body, wide: true, noFocus: true,
     buttons: [{label: 'Скасувати'}, {label: C.map ? 'Оновити' : 'Завантажити', primary: true, onClick: dlg => { if (!picked){ toast('Вибери мапу'); return false; }
-      applyImportedMap(picked, {hideAll: checked(dlg, '#imHide'), hideNew: checked(dlg, '#imNew')}); }}],
-    onMount(dlg){ const mark = (btn, m, label) => { picked = m; $$('.pickrow', dlg.el).forEach(b => b.classList.toggle('on', b === btn)); $('#imSel', dlg.el).textContent = 'Вибрано: ' + label + ` (${m.W}×${m.H}, фігур: ${m.shapes.length})`; };
+      applyImportedMap(picked, {hideAll: checked(dlg, '#imHide'), hideNew: checked(dlg, '#imNew')}, pickedLib); }}],
+    onMount(dlg){ const mark = (btn, m, label) => { picked = m; pickedLib = btn.dataset.lib || null; $$('.pickrow', dlg.el).forEach(b => b.classList.toggle('on', b === btn)); $('#imSel', dlg.el).textContent = 'Вибрано: ' + label + ` (${m.W}×${m.H}, фігур: ${m.shapes.length})`; };
       dlg.el.addEventListener('click', async e => { const b = e.target.closest('.pickrow'); if (!b) return;
         try {
           if (b.dataset.lib){ const m = JSON.parse(localStorage.getItem('suzerain-maps-v1:map:' + b.dataset.lib)); normalizeMap(m); mark(b, m, m.name || 'мапа з редактора'); }
           else if (b.dataset.src === 'file'){ const f = await pickFile('.json,application/json'); if (!f) return; const m = JSON.parse(await f.text()); normalizeMap(m); if (!m.name) m.name = f.name.replace(/\.json$/i, ''); mark(b, m, m.name); }
           else if (b.dataset.src === 'example'){ const r = await fetch('maps/kraitren-north-start.json'); const m = await r.json(); normalizeMap(m); m.name = 'Північний Крайтрен'; mark(b, m, m.name); }
         } catch (er){ console.error(er); toast('Не вдалося прочитати мапу: ' + er.message); } }); } }); };
-function applyImportedMap(m, o){
-  const C = T.C, prev = C.map; const prevIds = prev ? new Set([].concat(prev.shapes || [], prev.stamps || [], prev.texts || []).map(x => x.id)) : null;
-  C.map = m; for (const id in C.vis) if (!elById(C, id)) delete C.vis[id];
-  for (const e of visItems()){ if (e.t === 'pin' || isNatureEl(e)) continue; if (o.hideAll || (o.hideNew && prevIds && !prevIds.has(e.o.id))) setElHidden(C, e.o.id, true); }
-  MV.auto = true; changed(); toast(prev ? 'Мапу оновлено' : 'Мапу завантажено'); }
+const LIB_KEY = id => 'suzerain-maps-v1:map:' + id;
+const mapIds = m => new Set([].concat((m && m.shapes) || [], (m && m.stamps) || [], (m && m.texts) || []).map(x => x.id));
+// Місця, до яких щось прив'язано: опис, записи, роздатки, маршрут, знання, статус, нотатки.
+function usedLocIds(C){ const s = new Set(); for (const id in C.locs || {}) if (hasLocInfo(C, id)) s.add(id);
+  for (const en of C.entries) for (const x of en.locs || []) s.add(x); for (const l of C.lore) for (const x of l.locs || []) s.add(x);
+  for (const a of [C.docs, C.track, C.status]) for (const o of a) if (o.loc) s.add(o.loc);
+  for (const k in T.notes || {}){ const n = T.notes[k]; if (n && n.loc) s.add(n.loc); } for (const k in T.mine || {}){ const n = T.mine[k]; if (n && n.loc) s.add(n.loc); } return s; }
+// Точка, де стояв елемент мапи (для мітки на його місці).
+function elPoint(e){ const o = e.o; if (e.t === 'text') return [o.x + (o.w || 0) / 2, o.y + (o.h || 0) / 2]; if (e.t !== 'shape') return [o.x, o.y];
+  if (o.shape === 'ellipse') return [o.cx, o.cy]; const p = o.pts || []; if (!p.length) return [0, 0];
+  if (o.shape === 'line') return p[Math.floor(p.length / 2)]; return [p.reduce((a, q) => a + q[0], 0) / p.length, p.reduce((a, q) => a + q[1], 0) / p.length]; }
+function applyImportedMap(m, o, lib){
+  const C = T.C, prev = C.map, prevIds = prev ? mapIds(prev) : null, newIds = mapIds(m), used = usedLocIds(C), kept = [];
+  // зникло з мапи, але до місця щось прив'язано — лишаємо міткою трекера з тим самим id, тож усі зв'язки цілі
+  if (prev) for (const id of prevIds) if (!newIds.has(id) && used.has(id) && !C.pins.some(p => p.id === id)){ const e = elById(C, id); if (!e) continue;
+    const [x, y] = elPoint(e), name = elName(C, id);
+    C.pins.push({id, x: Math.round(x), y: Math.round(y), type: e.t === 'stamp' && STAMPS[e.o.type] && e.o.type !== 'compass' ? e.o.type : 'poi', size: e.t === 'stamp' ? Math.round(e.o.size || 30) : 30, label: e.o.label || ((C.locs[id] || {}).title ? '' : name), hidden: elHidden(C, id)});
+    delete C.vis[id]; kept.push(name); }
+  // мітки, які тепер є на мапі (передані в редактор), стають елементами мапи
+  const absorbed = C.pins.filter(p => newIds.has(p.id));
+  C.pins = C.pins.filter(p => !newIds.has(p.id)); C.map = m;
+  for (const p of absorbed) if (p.hidden) C.vis[p.id] = {hidden: true};
+  for (const id in C.vis) if (!elById(C, id)) delete C.vis[id];
+  const was = new Set([...(prevIds || []), ...absorbed.map(p => p.id)]);
+  for (const e of visItems()){ if (e.t === 'pin' || isNatureEl(e)) continue; if (o.hideAll || (o.hideNew && prev && !was.has(e.o.id))) setElHidden(C, e.o.id, true); }
+  if (lib !== undefined){ const ent = editorLibrary().find(x => x.id === lib); C.mapSrc = lib && ent ? {lib, updated: ent.updated || Date.now()} : null; }
+  MV.auto = true; changed();
+  const msg = [prev ? 'Мапу оновлено' : 'Мапу завантажено', absorbed.length ? plural(absorbed.length, 'мітка тепер на мапі', 'мітки тепер на мапі', 'міток тепер на мапі') : ''].filter(Boolean).join(' · ');
+  if (kept.length) alertDialog('Мапу оновлено', `<p>Цих місць більше немає на мапі редактора, але до них прив'язані записи, нотатки чи опис — тому вони лишилися <b>мітками трекера</b> на тому ж місці:</p><p>${kept.map(esc).join(', ')}</p><p class="hint">Якщо місце видалено навмисно — видали мітку (✎ → Видалити). Якщо випадково — відновлювати в редакторі не треба: «Мітки → редактор» поверне його на мапу з усіма зв'язками.</p>`);
+  else toast(msg); }
+// Одним кліком: та сама мапа з бібліотеки редактора (той самий сайт).
+function editorMapNow(C){ const s = C.mapSrc; if (!s || !s.lib) return null; const e = editorLibrary().find(x => x.id === s.lib); return e ? Object.assign({newer: (e.updated || 0) > (s.updated || 0)}, e) : null; }
+ACT.mapFromEditor = () => { const C = T.C, e = editorMapNow(C); if (!e) return ACT.importMap();
+  let m; try { m = normalizeMap(JSON.parse(localStorage.getItem(LIB_KEY(e.id)))); } catch (er){ return toast('Не вдалося прочитати мапу редактора: ' + er.message); }
+  applyImportedMap(m, {hideNew: true}, e.id); };
+// Мітки трекера → штампи мапи в редакторі (з тими самими id: досьє, записи й нотатки лишаються прив'язаними).
+ACT.pinsToEditor = async () => { const C = T.C; if (!C.pins.length) return toast('Міток трекера немає');
+  const st = C.pins.map(p => { const o = {id: p.id, type: p.type || 'poi', x: Math.round(p.x), y: Math.round(p.y), size: p.size || 30, rot: 0}; const lb = (C.locs[p.id] || {}).title || p.label; if (lb && lb !== 'Нова мітка') o.label = lb; return o; });
+  const e = editorMapNow(C); let raw = null; try { raw = e && JSON.parse(localStorage.getItem(LIB_KEY(e.id))); } catch (er){}
+  if (raw && Array.isArray(raw.shapes)){
+    if (!(await confirmDialog(`Додати ${plural(st.length, 'мітку', 'мітки', 'міток')} як значки на мапу «${e.name || 'Без назви'}» у редакторі? Записи, нотатки й описи лишаться прив'язаними. Відкритий редактор у сусідній вкладці підхопить зміни сам.`, 'Додати'))) return;
+    if (!Array.isArray(raw.stamps)) raw.stamps = []; const have = new Set(raw.stamps.map(s => s.id)); for (const s of st) if (!have.has(s.id)) raw.stamps.push(s);
+    try { localStorage.setItem(LIB_KEY(e.id), JSON.stringify(raw));
+      const idx = JSON.parse(localStorage.getItem('suzerain-maps-v1:index') || '[]'), ie = idx.find(x => x.id === e.id); if (ie){ ie.updated = Date.now(); localStorage.setItem('suzerain-maps-v1:index', JSON.stringify(idx)); } }
+    catch (er){ return toast('Не вдалося записати в редактор: ' + er.message); }
+    applyImportedMap(normalizeMap(clone(raw)), {}, e.id); return; }
+  // мапа не з бібліотеки цього сайту — файл, який відкривають у редакторі
+  const m = clone(C.map || {}); m.stamps = (m.stamps || []).filter(s => !st.some(x => x.id === s.id)).concat(st);
+  downloadBlob(fileSafe(m.name || C.name) + '.json', new Blob([JSON.stringify(m)], {type: 'application/json'}));
+  alertDialog('Мітки → редактор', '<p>Збережено файл мапи разом із мітками трекера. Відкрий його в редакторі («Відкрити файл»), а коли закінчиш — тут «Оновити мапу» → цю мапу з бібліотеки редактора. Мітки стануть значками мапи, і всі зв\'язки збережуться.</p><p class="hint">Наступного разу це буде один клік: трекер запам\'ятає, з якої мапи редактора її завантажено.</p>'); };
 
 // ---------- резервна копія ----------
 ACT.exportBackup = async () => { const C = T.C, files = {}; for (const fid of new Set(docFileIds(C.docs))){ const u = await getFile(fid); if (u) files[fid] = u; }

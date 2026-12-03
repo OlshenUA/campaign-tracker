@@ -8,7 +8,7 @@
 // Кожен верхньорівневий ключ C — окремий «розділ»: зберігається і публікується окремим рядком JSON (див. app.js flush).
 
 const CAMPAIGN_V = 1;
-const DM_ONLY = ['vis', 'pick'];
+const DM_ONLY = ['vis', 'pick', 'mapSrc'];
 const PARTY_COLORS = ['#8a1c1c', '#1f4e8a', '#2f6b2a', '#7a4a10', '#5b2a7a', '#0f6b6b'];
 
 function newCampaign(name){
@@ -19,7 +19,8 @@ function newCampaign(name){
     vis: {},            // id елемента мапи → {hidden: true}
     pick: {},           // що майстер вибирає кліком на мапі: ключ виду (pickKey) → true/false; типово — PICK_OFF
     locs: {},           // id місця → {title, text, secret}: опис місця поверх мапи
-    pins: [],           // мітки трекера: {id, x, y, type, size, label, hidden}
+    pins: [],           // мітки трекера: {id, x, y, type, size, label, hidden}. «Мітки → редактор» робить їх штампами мапи з тим самим id
+    mapSrc: null,       // звідки мапа: {lib: id у бібліотеці редактора (localStorage того ж сайту), updated} — для «Оновити з редактора»
     calendar: cal,
     now: dateToDay(cal, 66, 0, 1),     // «сьогодні» в грі: 1 Лихоночі 66 ЕР
     chars: [],          // {id, name, player, color, text, img /* портрет: assets/… */, secret, hidden}
@@ -70,8 +71,8 @@ function stripSecrets(v){
   if (v && typeof v === 'object'){ const o = {}; for (const k in v){ if (k === 'secret' || k === 'hidden') continue; o[k] = stripSecrets(v[k]); } return o; }
   return v;
 }
-function elHidden(C, id){ if (!id || !C) return false; if (id[0] === 'p'){ const p = (C.pins || []).find(x => x.id === id); return !!(p && p.hidden); } return !!(C.vis && C.vis[id] && C.vis[id].hidden); }
-function setElHidden(C, id, h){ if (id[0] === 'p'){ const p = C.pins.find(x => x.id === id); if (p) p.hidden = !!h; return; } if (h) C.vis[id] = {hidden: true}; else delete C.vis[id]; }
+function elHidden(C, id){ if (!id || !C) return false; const p = (C.pins || []).find(x => x.id === id); if (p) return !!p.hidden; return !!(C.vis && C.vis[id] && C.vis[id].hidden); }
+function setElHidden(C, id, h){ const p = C.pins.find(x => x.id === id); if (p){ p.hidden = !!h; return; } if (h) C.vis[id] = {hidden: true}; else delete C.vis[id]; }
 function publicMap(C){ const m = C.map, keep = o => !elHidden(C, o.id), o = {};
   for (const k in m){ if (k === 'shapes' || k === 'stamps' || k === 'texts') o[k] = (m[k] || []).filter(keep); else if (k !== 'exportRect') o[k] = m[k]; }
   return o; }
@@ -91,8 +92,7 @@ function docFileIds(docs){ return (docs || []).filter(d => d.type === 'image' &&
 function mapOf(v){ return (v && v.map) || {shapes: [], stamps: [], texts: []}; }
 function elById(v, id){
   if (!id || !v) return null;
-  if (id[0] === 'p'){ const o = (v.pins || []).find(p => p.id === id); return o ? {t: 'pin', o} : null; }
-  const m = mapOf(v); let o;
+  const m = mapOf(v); let o = (v.pins || []).find(p => p.id === id); if (o) return {t: 'pin', o};
   if ((o = (m.shapes || []).find(s => s.id === id))) return {t: 'shape', o};
   if ((o = (m.stamps || []).find(s => s.id === id))) return {t: 'stamp', o};
   if ((o = (m.texts || []).find(s => s.id === id))) return {t: 'text', o};
