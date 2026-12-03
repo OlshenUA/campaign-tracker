@@ -463,3 +463,19 @@ textarea.quick{width:100%;min-height:150px;background:rgba(255,255,255,.35);bord
 .st-item.member .st-top h5{font-size:18px}
 .st-type{display:block;font:11px 'Old Standard TT',serif;text-transform:uppercase;letter-spacing:.1em;color:var(--ink2)}
 @media (max-width:860px){ .st-item.member{margin-left:14px} }
+
+/* персонажі: квадратні картки ліворуч по центру */
+.chars{position:absolute;left:12px;top:150px;bottom:72px;z-index:4;width:250px;display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden;margin:0;padding:4px 8px 4px 2px;pointer-events:none}
+.chars:empty{display:none}
+.chars-in{margin:auto 0;display:flex;flex-direction:column;gap:8px}
+.chars .charbtn{pointer-events:auto;align-items:flex-start;width:100%;border-radius:3px;padding:6px 10px 6px 6px;gap:10px}
+.chars .charbtn.add{width:auto;align-self:flex-start;padding:6px}
+.face.sq{width:66px;height:66px;border-radius:2px;font-size:28px;border-width:2px}
+.charbtn .cb-t{flex:1;padding-top:1px}
+.charbtn .cb-d{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:3px;font:500 14px/1.25 'Cormorant Garamond',serif;color:var(--ink2);white-space:normal}
+.page-title > .btn{margin-top:6px}
+@media (max-width:860px){
+  .chars{top:120px;bottom:64px;width:auto;padding-right:4px}
+  .chars .charbtn{width:auto;padding:3px;border-radius:3px}
+  .face.sq{width:48px;height:48px;font-size:20px}
+}

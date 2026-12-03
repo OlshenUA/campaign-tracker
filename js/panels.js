@@ -42,11 +42,11 @@ function entryHtml(v, en, o){ o = o || {}; const ses = sessionOf(v, en.session),
 // Хто написав: персонаж (n.char, з портретом) або підпис author.
 function noteAuthor(v, n){ const c = n.char && charOf(v, n.char); return c ? `<button class="nauthor" data-act="charSheet" data-id="${esc(c.id)}" title="Аркуш персонажа">${charFace(c, 'xs')}<b>${esc(c.name)}</b></button>` : `<b>${esc(n.author || 'Гравець')}</b>`; }
 function noteHtml(v, n, o){ o = o || {}; const mine = n.uid === store.uid, canDel = mine || isDM();
-  const meta = [o.noAuthor ? '' : noteAuthor(v, n), n.day != null ? `<button class="link" data-act="goDay" data-day="${n.day}">${esc(fmtDay(v, n.day, true))}</button>` : '', `<span title="Коли написано">${esc(fmtReal(n.updated || n.created))}</span>`].filter(Boolean).join(' · ');
+  const meta = [o.noAuthor ? '' : noteAuthor(v, n), n.day != null ? `<button class="link" data-act="goDay" data-day="${n.day}">${esc(fmtDay(v, n.day, true))}</button>` : '', `<span title="Коли написано">${esc(fmtReal(n.updated || n.created))}</span>`, n.about && !o.noAbout && charOf(v, n.about) ? 'про ' + esc(charOf(v, n.about).name) : ''].filter(Boolean).join(' · ');
   return `<div class="note ${mine ? 'mine' : ''} ${n.private ? 'private' : ''}"><div class="emeta">${meta}${n.private ? ' · <span class="badge">лише для мене</span>' : ''}
     <span class="etools">${mine ? `<button class="btn small" data-act="editNote" data-id="${n.id}" data-priv="${n.private ? 1 : ''}" title="Змінити">✎</button>` : ''}${canDel ? `<button class="btn small" data-act="delNote" data-id="${n.id}" data-priv="${n.private ? 1 : ''}" title="Видалити">🗑</button>` : ''}</span></div>
     ${n.loc && !o.noLoc ? `<div class="chips">${locChip(v, n.loc)}</div>` : ''}<div class="md">${md(n.text)}</div></div>`; }
-function allNotes(){ const out = []; for (const id in T.notes || {}) out.push(Object.assign({id}, T.notes[id])); for (const id in T.mine || {}){ const n = T.mine[id]; if (n && typeof n === 'object' && !n.quick) out.push(Object.assign({id, private: true}, n)); } return out; }
+function allNotes(){ const out = []; for (const id in T.notes || {}){ const n = T.notes[id]; if (n && typeof n === 'object' && !n.desc) out.push(Object.assign({id}, n)); } for (const id in T.mine || {}){ const n = T.mine[id]; if (n && typeof n === 'object' && !n.quick) out.push(Object.assign({id, private: true}, n)); } return out; }
 
 // ---------- віконце місця ----------
 function locCard(id){

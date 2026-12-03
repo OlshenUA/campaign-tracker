@@ -13,10 +13,24 @@ function charFace(c, cls){ const col = esc(c.color || '#8a6a3a');
   return c.img ? `<img class="face ${cls || ''}" src="${esc(srcUrl(c.img))}" alt="" style="border-color:${col}" loading="lazy">`
     : `<span class="face ${cls || ''}" style="border-color:${col};background:${col}26">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</span>`; }
 function renderHud(){ $('#app').classList.toggle('player', !dmView()); renderChars(); renderNews(); updateRole(); }
+// Короткий опис персонажа: якщо гравець його змінив — нотатка notes/d_<id> {desc: true}, інакше c.text від майстра.
+const descKey = id => 'd_' + id;
+function charDesc(c){ const o = (T.notes || {})[descKey(c.id)]; return (o && o.desc ? o.text || '' : c.text || '').trim(); }
+const canEditDesc = id => dmView() || (!isDM() && T.charId === id);
 function renderChars(){
   const v = V(), dmv = dmView(), cs = v.chars || [];
-  $('#chars').innerHTML = cs.map(c => `<button class="charbtn ${c.id === T.charId && !isDM() ? 'me' : ''} ${c.hidden && dmv ? 'hid' : ''}" data-act="charSheet" data-id="${esc(c.id)}" title="${esc(c.name + (c.player ? ' · ' + c.player : ''))}">${charFace(c)}<span class="cb-t"><b>${esc(c.name)}</b>${c.player ? `<small>${esc(c.player)}</small>` : ''}</span></button>`).join('')
-    + (dmv ? '<button class="charbtn add" data-act="editChar" title="Новий персонаж"><span class="face">+</span></button>' : ''); }
+  $('#chars').innerHTML = '<div class="chars-in">' + cs.map(c => { const d = charDesc(c);
+    return `<button class="charbtn ${c.id === T.charId && !isDM() ? 'me' : ''} ${c.hidden && dmv ? 'hid' : ''}" data-act="charSheet" data-id="${esc(c.id)}" title="${esc(c.name + (c.player ? ' · ' + c.player : '') + (d ? '\n' + d : ''))}">${charFace(c, 'sq')}<span class="cb-t"><b>${esc(c.name)}</b>${c.player ? `<small>${esc(c.player)}</small>` : ''}${d ? `<span class="cb-d">${esc(d)}</span>` : ''}</span></button>`; }).join('')
+    + (dmv ? '<button class="charbtn add" data-act="editChar" title="Новий персонаж"><span class="face sq">+</span></button>' : '') + '</div>'; }
+ACT.editDesc = d => {
+  const v = V(), c = charOf(v, d.id); if (!c || !canEditDesc(c.id)) return; const o = (T.notes || {})[descKey(c.id)], has = o && o.desc;
+  openDialog({title: 'Короткий опис · ' + c.name, body: `<label class="field"><span>Видно всім у списку персонажів і на аркуші</span><textarea id="dsT" rows="4" maxlength="600" placeholder="Раса, клас, хто такий — кілька слів">${esc(charDesc(c))}</textarea></label>
+      ${dmView() && has ? '<p class="hint">Цей опис змінив гравець. Твоя правка замінить його версію.</p>' : ''}`,
+    buttons: [{label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: async dlg => { const text = val(dlg, '#dsT').trim();
+      if (dmView() && !has){ const cc = T.C.chars.find(x => x.id === c.id); if (cc){ cc.text = text; if (!text) delete cc.text; changed(); } return; }
+      const p = roomPath(T.room, 'notes/' + descKey(c.id));
+      try { await store.set(p, {uid: has ? o.uid : store.uid, desc: true, char: c.id, text: text || ' ', updated: Date.now()}); }
+      catch (e){ toast(has ? 'Опис уже змінено з іншого пристрою — попроси майстра' : 'Не вдалося зберегти: ' + (e.message || e)); return false; } }}]}); };
 function updateRole(){ const b = $('#roleBadge'); b.textContent = isDM() ? 'майстер' : authorName(); b.classList.toggle('dm', isDM());
   b.title = isDM() ? '' : 'Змінити персонажа'; if (isDM()) b.removeAttribute('data-act'); else b.dataset.act = 'pickChar'; }
 ACT.charSheet = d => openView({t: 'char', id: d.id});
@@ -45,13 +59,16 @@ const personal = (v, list, id) => Array.isArray(list) && list.includes(id) && li
 function quickText(id){ return T.quick[id] ?? ((T.mine || {})[quickKey(id)] || {}).text ?? ''; }
 function charSheetHtml(id){
   const v = V(), c = charOf(v, id); if (!c) return null; const dmv = dmView(), me = !isDM() && T.charId === id;
-  const ns = allNotes().filter(n => n.char === id).sort((a, b) => (b.created || 0) - (a.created || 0));
+  const ns = allNotes().filter(n => n.char === id && (!n.about || n.about === id)).sort((a, b) => (b.created || 0) - (a.created || 0));
+  const mineAbout = me ? [] : allNotes().filter(n => n.about === id && n.uid === store.uid).sort((a, b) => (b.created || 0) - (a.created || 0));
   const st = (v.status || []).filter(s => personal(v, s.who, id)), lore = loreFor(v).filter(l => personal(v, l.to, id));
   const es = (v.entries || []).filter(en => personal(v, en.chars, id)).sort(byDay), ds = (v.docs || []).filter(d => personal(v, d.chars, id)).sort(byDay);
   let ch = '';
   if (me) ch += chapter('quick', 'Швидкі нотатки', `<textarea id="quickT" class="quick" rows="8" placeholder="Що завгодно: імена, підозри, борги, список покупок…">${esc(quickText(id))}</textarea><p class="muted qs" id="quickS">Зберігається само. Бачиш лише ти, на цьому пристрої.</p>`);
   ch += chapter('notes', 'Нотатки', ns.map(n => noteHtml(v, n, {noAuthor: true})).join('') || `<p class="muted">${me ? 'Ще немає. Нотатку можна прив\'язати до місця чи дати — або ні.' : 'Цей персонаж ще нічого не записав.'}</p>`,
     {tools: me ? ' <button class="btn solid small" data-act="newNote" data-free="1">+ Нотатка</button>' : ''});
+  if (!me) ch += chapter('about', 'Мої нотатки про ' + c.name, mineAbout.map(n => noteHtml(v, n, {noAbout: true})).join('') || '<p class="muted">Бачиш лише ти: що думаєш про цього персонажа, що він казав, у чому підозрюєш.</p>',
+    {tools: ` <button class="btn solid small" data-act="newNote" data-about="${esc(id)}">+ Нотатка</button>`});
   if (es.length) ch += chapter('log', 'Журнал', es.map(en => entryHtml(v, en, {later: true})).join(''), {sub: 'лише з ' + (me ? 'тобою' : 'цим персонажем') + ', не з усім загоном'});
   if (st.length) ch += chapter('status', 'Статус', st.map(s => statusItemHtml(v, s)).join(''));
   if (ds.length) ch += chapter('docs', 'Роздатки', docGrid(v, ds));
@@ -63,7 +80,7 @@ function charSheetHtml(id){
   <div class="vbody book"><nav class="toc" aria-label="Зміст"></nav><article class="page">
     <header class="page-title"><div class="vkind">${esc(c.player ? 'гравець: ' + c.player : 'персонаж')}${c.hidden && dmv ? ' · <span class="sec">приховано від гравців</span>' : ''}${me ? ' · <b>це ти</b>' : ''}</div>
       ${c.img ? `<img class="portrait" src="${esc(srcUrl(c.img))}" alt="${esc(c.name)}" data-act="imgOpen" data-src="${esc(c.img)}" data-title="${esc(c.name)}" title="Клік — збільшити" style="border-color:${esc(c.color || '#8a6a3a')}">` : ''}
-      <h1>${esc(c.name)}</h1>${c.text ? `<div class="lead md">${md(c.text)}</div>` : ''}<div class="orn">❦</div></header>
+      <h1>${esc(c.name)}</h1>${charDesc(c).trim() ? `<div class="lead md">${md(charDesc(c))}</div>` : ''}${canEditDesc(id) ? `<button class="btn solid small" data-act="editDesc" data-id="${esc(id)}">✎ Короткий опис</button>` : ''}<div class="orn">❦</div></header>
     ${ch}</article></div>`; }
 let quickTimer = null;
 function mountCharSheet(el){ const t = $('#quickT', el); if (!t) return; const id = T.view.id;

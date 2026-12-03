@@ -203,7 +203,7 @@ async function openDocViewer(id){
     const im = $('#vImg', b); if (im) im.addEventListener('click', () => b.classList.toggle('zoom')); b.classList.add('img'); } }
 
 // ---------- нотатки ----------
-ACT.newNote = d => editNote(null, false, d.free ? {loc: null, day: null} : {loc: d.loc || T.sel || null});
+ACT.newNote = d => d.about ? editNote(null, true, {loc: null, day: null, about: d.about}) : editNote(null, false, d.free ? {loc: null, day: null} : {loc: d.loc || T.sel || null});
 ACT.editNote = d => editNote(d.id, !!d.priv);
 ACT.delNote = async d => { if (!(await confirmDialog('Видалити нотатку?', 'Видалити', true))) return; const p = d.priv ? `mine/${store.uid}/${d.id}` : `notes/${d.id}`;
   try { await store.remove(roomPath(T.room, p)); } catch (e){ toast('Не вдалося видалити: ' + e.message); } };
@@ -214,14 +214,14 @@ function editNote(id, priv, preset){
     <label class="field"><span>Місце (необов'язково)</span><select id="nL">${locSelectOptions(v, '— без місця —', n.loc)}</select></label>
     <label class="check"><input type="checkbox" id="nDo" ${n.day != null ? 'checked' : ''}> Прив'язати до дати в грі</label><div class="field" id="nDayBox">${dateInput(v, 'nD', n.day ?? T.day)}</div>
     <label class="check"><input type="checkbox" id="nP" ${priv ? 'checked' : ''}> Лише для мене (інші не побачать)</label>`;
-  const who = old ? (charOf(v, old.char) || {}).name || old.author : authorName();
+  const ab = n.about && charOf(v, n.about), who = ab ? 'про ' + ab.name : old ? (charOf(v, old.char) || {}).name || old.author : authorName();
   openDialog({title: (old ? 'Нотатка' : 'Нова нотатка') + (who ? ' · ' + who : ''), body,
     buttons: [{label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: async dlg => {
       const text = val(dlg, '#nT').trim(); if (!text){ toast('Нотатка порожня'); return false; }
       const toPriv = checked(dlg, '#nP'), nid = id || newId('m');
       const ch = old ? old.char : !isDM() ? T.charId : null, c = ch && charOf(v, ch);
-      const rec = {uid: store.uid, author: c ? c.name : old ? old.author : authorName(), char: ch || null, text, loc: val(dlg, '#nL') || null, day: checked(dlg, '#nDo') ? readDateInput(v, 'nD', dlg.el) : null, created: (old && old.created) || Date.now(), updated: Date.now()};
-      for (const k of ['loc', 'day', 'char']) if (rec[k] == null) delete rec[k];
+      const rec = {uid: store.uid, author: c ? c.name : old ? old.author : authorName(), char: ch || null, about: n.about || null, text, loc: val(dlg, '#nL') || null, day: checked(dlg, '#nDo') ? readDateInput(v, 'nD', dlg.el) : null, created: (old && old.created) || Date.now(), updated: Date.now()};
+      for (const k of ['loc', 'day', 'char', 'about']) if (rec[k] == null) delete rec[k];
       const R = roomPath(T.room), up = {};
       up[`${R}/${toPriv ? 'mine/' + store.uid : 'notes'}/${nid}`] = rec; if (old && priv !== toPriv) up[`${R}/${priv ? 'mine/' + store.uid : 'notes'}/${nid}`] = null;
       try { await store.update(up); } catch (e){ toast('Не вдалося зберегти: ' + e.message); return false; } }}],

@@ -85,7 +85,7 @@ function refresh(){
   if (!T.room) return; const v = V();
   $('#campName').textContent = v.name || ''; document.title = (v.name ? v.name + ' — ' : '') + 'Трекер кампанії';
   mvSetMap(v.map); renderEmpty(); renderHud(); if (dmView()){ renderTabs(); renderTab(); } renderPop(); renderTimeline(); mvDraw(); renderView(); }
-function refreshNotes(){ if (!T.room || $('#app').hidden) return; if (T.tab === 'notes' && dmView()) renderTab(); renderPop(); mvDraw(); renderView(); }
+function refreshNotes(){ if (!T.room || $('#app').hidden) return; renderChars(); if (T.tab === 'notes' && dmView()) renderTab(); renderPop(); mvDraw(); renderView(); }
 function renderEmpty(){ const el = $('#emptyMap'), v = V(); if (v.map){ el.hidden = true; return; } el.hidden = false;
   el.innerHTML = isDM() && !T.pov ? `<h2>Мапи ще немає</h2><p>Завантаж мапу з редактора «Сюзерен»: прямо з його бібліотеки в цьому браузері або збережений файл .json.</p><button class="btn primary" data-act="importMap">Завантажити мапу</button>`
     : `<h2>${esc(v.name)}</h2><p>Майстер ще не додав мапу. Журнал, роздатки й нотатки — кнопка «Журнал» унизу.</p>`; }
