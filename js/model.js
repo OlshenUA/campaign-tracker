@@ -31,6 +31,9 @@ function newCampaign(name){
 }
 // Кампанії, створені ще зі звичайним календарем і без жодної дати, переходять на календар Сюзеренату (лише в майстра).
 function upgradeCalendar(C){
+  // перша версія календаря Сюзеренату мала повню Сивара 15 Лихоночі; канон — ніч на Новий рік (30 Золотня)
+  const siv = C.calendar && Array.isArray(C.calendar.moons) && C.calendar.moons.find(m => m.name === 'Сивар' && m.period === 180 && m.full === 14);
+  if (siv){ siv.full = 359; return true; }
   if (JSON.stringify(C.calendar) !== JSON.stringify(PLAIN_CALENDAR)) return false;
   if (C.entries.length || C.track.length || C.docs.length || C.sessions.length) return false;
   const old = dateToDay(PLAIN_CALENDAR, 1000, 0, 1); C.calendar = clone(SUZERAIN_CALENDAR);
