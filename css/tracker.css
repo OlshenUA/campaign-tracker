@@ -612,3 +612,15 @@ h3.lore-t .btn{margin-left:auto}
 .chapter > h2,h3.lore-t{column-gap:6px}
 .btn.mv{padding-left:7px;padding-right:7px}
 .btn.mv:disabled{opacity:.3;cursor:default}
+
+/* хроніка: згорнуті блоки «Зачіпки / Знайдено / Завдання й новини» внизу глави */
+.jw-fold{margin:6px 0 8px;border:1px solid rgba(42,27,14,.22);border-radius:6px;background:rgba(255,255,255,.14)}
+.jw-fold > summary{cursor:pointer;list-style:none;padding:6px 10px;font:400 17px/1.25 Kurale,serif;display:flex;align-items:baseline;gap:8px;user-select:none}
+.jw-fold > summary::-webkit-details-marker{display:none}
+.jw-fold > summary::before{content:'▸';font-size:13px;color:var(--ink2);transition:transform .15s;display:inline-block}
+.jw-fold[open] > summary::before{transform:rotate(90deg)}
+.jw-fold > summary small{font:13px 'Old Standard TT',serif;color:var(--ink2)}
+.jw-fold > summary:hover{background:rgba(138,100,50,.08)}
+.jw-fold-in{padding:2px 10px 10px}
+.jw-fold.k-hook{border-left:3px solid #2f5d8a}
+.jw-fold-in .jw-found{margin:0 0 6px}
