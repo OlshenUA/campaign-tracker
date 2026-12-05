@@ -30,8 +30,9 @@ ACT.tab = d => { T.tab = d.tab; renderTabs(); renderTab(); $('#tabBody').scrollT
 function locChip(v, id){ if (!elById(v, id)) return ''; const hid = dmView() && elHidden(T.C, id); return `<button class="chip ${hid ? 'hid' : ''}" data-act="loc" data-id="${esc(id)}" title="Показати на мапі">📍 ${esc(elName(v, id))}</button>`; }
 function charChip(v, id){ const c = charOf(v, id); if (!c) return ''; return `<span class="chip static ${c.hidden && dmView() ? 'hid' : ''}"><span class="dot" style="background:${esc(c.color || '#888')}"></span>${esc(c.name)}</span>`; }
 function docChip(v, id){ const d = docOf(v, id); if (!d) return ''; return `<button class="chip ${d.hidden && dmView() ? 'hid' : ''}" data-act="doc" data-id="${esc(id)}">${d.type === 'image' ? '🖼' : '📜'} ${esc(d.title || 'Без назви')}</button>`; }
-// Записи того самого дня (у досьє — лише цього місця): між ними можна міняти порядок.
-const sameDay = (v, en, at) => (v.entries || []).filter(e => (e.day ?? null) === (en.day ?? null) && (!at || (e.locs || []).includes(at)));
+// Записи того самого дня й виду (у досьє — лише цього місця): між ними можна міняти порядок.
+// Зачіпки й пам'ятні моменти показуються окремими блоками, тож події переставляються лише між подіями.
+const sameDay = (v, en, at) => (v.entries || []).filter(e => (e.day ?? null) === (en.day ?? null) && entryKind(e) === entryKind(en) && (!at || (e.locs || []).includes(at)));
 const sameDayCount = (v, en, at) => sameDay(v, en, at).length;
 ACT.moveEntry = d => { const C = T.C, en = C.entries.find(e => e.id === d.id); if (!en) return;
   const shown = sameDay(C, en, d.at).sort(byDay), i = shown.indexOf(en), nb = shown[i + (+d.dir)]; if (!nb) return;
