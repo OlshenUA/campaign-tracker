@@ -74,6 +74,8 @@ function charSheetHtml(id){
     {tools: ` <button class="btn solid small" data-act="newNote" data-about="${esc(id)}">+ Нотатка</button>`});
   if (full && es.length) ch += chapter('log', 'Журнал', es.map(en => entryHtml(v, en, {later: true})).join(''), {sub: 'лише з ' + (me ? 'тобою' : 'цим персонажем') + ', не з усім загоном'});
   if (full && st.length) ch += chapter('status', 'Статус', st.map(s => statusItemHtml(v, s)).join(''));
+  const tk = allTasks(v).filter(t => personal(v, t.for, id));
+  if (full && tk.length) ch += chapter('tasks', 'Завдання', tk.map(t => taskHtml(v, t, {noToc: true})).join(''), {sub: 'лише ' + (me ? 'твої' : 'цього персонажа') + ', не всього загону'});
   if (full && ds.length) ch += chapter('docs', 'Роздатки', docGrid(v, ds));
   if (full && lore.length) ch += chapter('lore', 'Знання', `<div class="chips">${lore.map(l => `<button class="chip" data-act="loreOpen" data-id="${esc(l.id)}">📜 ${esc(l.title || 'Без назви')}</button>`).join('')}</div>`);
   if (dmv && c.secret) ch += chapter('secret', 'Таємне', `<div class="secret md">${md(c.secret)}</div>`);

@@ -7,7 +7,7 @@ const T = {
   room: null, role: null, name: '', metaName: '', charId: null, quick: {}, news: {open: false, at: null},
   C: null, P: null, pubCache: null, pov: false,
   dmSaved: {}, pubSaved: {}, pubFiles: new Set(), files: {}, view: null, jw: {mode: 'ses', at: null, q: '', tab: 'chron'},
-  notes: {}, mine: {}, unsub: [],
+  notes: {}, mine: {}, tasks: {}, unsub: [],
   day: 0, sel: null, tab: 'journal', party: 'g1',
   jf: {q: '', ch: '', upto: false}, vf: {q: '', named: false, open: {}}, nf: 'all',
 };
@@ -67,7 +67,7 @@ function saveSession(left){ if (!T.room) return; lsSet('session', JSON.stringify
 function leaveRoom(){ for (const u of T.unsub) try { u(); } catch (e){} T.unsub = []; T.room = null; T.role = null; T.C = T.P = null; T.pubCache = null; T.sel = null; T.pov = false; MV.mode = 'view'; MV.mapRef = undefined; MV.mapKey = null; }
 async function enterRoom(code, role, name, meta, charId){
   leaveRoom(); closeAllViews();
-  Object.assign(T, {room: code, role, name: name || (role === 'dm' ? 'Майстер' : 'Гравець'), charId: role === 'dm' ? null : charId || null, quick: {}, news: {open: false, at: null}, files: {}, notes: {}, mine: {}, dmSaved: {}, pubSaved: {}, pubFiles: new Set(), metaName: (meta && meta.name) || '', sel: null, pov: false});
+  Object.assign(T, {room: code, role, name: name || (role === 'dm' ? 'Майстер' : 'Гравець'), charId: role === 'dm' ? null : charId || null, quick: {}, news: {open: false, at: null}, files: {}, notes: {}, mine: {}, tasks: {}, dmSaved: {}, pubSaved: {}, pubFiles: new Set(), metaName: (meta && meta.name) || '', sel: null, pov: false});
   const sub = (path, cb) => new Promise((res, rej) => { let first = true; T.unsub.push(store.on(path, v => { cb(v, first); if (first){ first = false; res(); } }, e => { if (first){ first = false; rej(e); } })); });
   if (role === 'dm'){
     await sub(roomPath(code, 'dm'), (v, first) => applyDM(v, first));
@@ -76,6 +76,7 @@ async function enterRoom(code, role, name, meta, charId){
   } else await sub(roomPath(code, 'pub'), v => applyPub(v));
   T.unsub.push(store.on(roomPath(code, 'notes'), v => { T.notes = v || {}; refreshNotes(); }));
   T.unsub.push(store.on(roomPath(code, 'mine/' + store.uid), v => { T.mine = v || {}; refreshNotes(); }));
+  T.unsub.push(store.on(roomPath(code, 'tasks'), v => { T.tasks = v || {}; refreshNotes(); }, e => console.warn('tasks', e)));
   if (T.charId && !charOf(V(), T.charId)) T.charId = null; const c = myChar(); if (c) T.name = c.name;
   writeMember();
   T.party = (V().parties[0] || {}).id; T.day = V().now ?? 0;

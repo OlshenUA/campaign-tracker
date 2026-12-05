@@ -130,6 +130,10 @@ function jwGroups(v){
   for (const d of v.docs || []) if (d.day != null && (!q || (d.title || '').toLowerCase().includes(q))) items.push({day: d.day, ses: d.session || null, o: 1, t: 'doc', x: d});
   for (const l of loreFor(v)) if ((l.day != null || l.session) && (!q || [l.title, l.section, l.text].join(' ').toLowerCase().includes(q))) items.push({day: l.day ?? null, ses: l.session || null, o: 1, t: 'lore', x: l});
   for (const n of allLetters()) if ((n.day != null || n.session) && (!q || [n.to, n.text, n.author].join(' ').toLowerCase().includes(q))) items.push({day: n.day ?? null, ses: n.session || null, o: 2, c: n.created || 0, t: 'letter', x: n});
+  for (const t of allTasks(v)) if (!q || [t.title, t.text, t.source].join(' ').toLowerCase().includes(q)){
+    const g = t.got || {}, d = t.doneAt || {};
+    if (g.day != null || g.session) items.push({day: g.day ?? null, ses: g.session || null, o: 1, t: 'task', k: 'got', x: t});
+    if (t.done && (d.day != null || d.session)) items.push({day: d.day ?? null, ses: d.session || null, o: 1, t: 'task', k: 'done', x: t}); }
   for (const n of v.news || []) if (n.day != null && (!q || [n.title, n.text].join(' ').toLowerCase().includes(q))) items.push({day: n.day, o: 1, t: 'news', x: n});
   const sesOfDay = new Map(); for (const en of (v.entries || []).slice().sort(byDay)) if (en.session && !sesOfDay.has(en.day)) sesOfDay.set(en.day, en.session);
   for (const it of items) if (it.t !== 'entry' && !it.ses) it.ses = it.day != null ? sesOfDay.get(it.day) || null : null;
@@ -153,10 +157,11 @@ function jwItemHtml(v, it){
   if (it.t === 'entry') return entryHtml(v, it.x, {noSes: T.jw.mode === 'ses', later: true});
   if (it.t === 'note') return noteHtml(v, it.x);
   if (it.t === 'letter') return letterHtml(v, it.x);
+  if (it.t === 'task'){ const t = it.x, w = it.k === 'done' ? t.doneAt : t.got; return `<div class="jw-found"><span class="muted">${w && w.day != null ? esc(fmtDay(v, w.day, true)) + ' · ' : ''}${it.k === 'done' ? 'виконано завдання' : 'отримано завдання'}${t.source && it.k !== 'done' ? ' від ' + esc(t.source) : ''}:</span> <button class="chip" data-act="taskOpen" data-id="${esc(t.id)}">${t.done ? '☑' : '☐'} ${esc(t.title)}</button></div>`; }
   if (it.t === 'lore'){ const l = it.x; return `<div class="jw-found ${l.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${l.day != null ? esc(fmtDay(v, l.day, true)) + ' · ' : ''}нові знання:</span> <button class="chip" data-act="loreOpen" data-id="${esc(l.id)}">📜 ${esc(l.title || 'Без назви')}</button>${(l.locs || []).map(x => locChip(v, x)).join('')}</div>`; }
   if (it.t === 'news'){ const n = it.x; return `<div class="jw-found ${n.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${esc(fmtDay(v, n.day, true))} · новини:</span> <button class="chip" data-act="newsOpen" data-id="${esc(n.id)}">📰 ${esc(n.title || 'Газета')}</button></div>`; }
   const d = it.x; return `<div class="jw-found ${d.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${esc(fmtDay(v, d.day, true))} · знайдено:</span> ${docChip(v, d.id)}${d.loc && elById(v, d.loc) ? ' ' + locChip(v, d.loc) : ''}</div>`; }
-const JW_TABS = [['chron', 'Хроніка'], ['lore', 'Знання'], ['docs', 'Роздатки']];
+const JW_TABS = [['chron', 'Хроніка'], ['tasks', 'Завдання'], ['lore', 'Знання'], ['docs', 'Роздатки']];
 function jwHead(tab, extra){ return `<div class="vhead jw-head"><div class="bigtabs" role="tablist" aria-label="Журнал">${JW_TABS.map(([k, t]) => `<button class="bigtab" role="tab" data-act="jwTab" data-t="${k}" aria-pressed="${tab === k}">${t}</button>`).join('')}</div><span class="spacer"></span>${extra || ''}<button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div>`; }
 function bookPage(kind, title, body){ return `<div class="vbody book"><nav class="toc" aria-label="Зміст"></nav><article class="page"><header class="page-title"><div class="vkind">${esc(kind)}</div><h1>${esc(title)}</h1><div class="orn">❦</div></header>${body}</article></div>`; }
 // Роздатки: глави — сесії, у яких їх знайшли.
@@ -168,6 +173,7 @@ function docsBody(v){ const ds = (v.docs || []).slice().sort(byDay);
 ACT.jwTab = d => { T.jw.tab = d.t; renderView(); };
 function journalWinHtml(){
   const v = V(), jw = T.jw, tab = jw.tab || 'chron', dmv = dmView();
+  if (tab === 'tasks') return jwHead(tab, '<button class="btn primary small" data-act="newTask">+ Завдання</button>') + bookPage(v.name || '', 'Завдання', tasksBody(v));
   if (tab === 'lore') return jwHead(tab, dmv ? '<button class="btn primary small" data-act="newLore">+ Знання</button>' : '') + bookPage(v.name || '', 'Знання', loreBody(v));
   if (tab === 'docs') return jwHead(tab, dmv ? '<button class="btn primary small" data-act="newDoc" data-type="text">+ Текст</button><button class="btn primary small" data-act="newDoc" data-type="image">+ Зображення</button>' : '') + bookPage(v.name || '', 'Роздатки', docsBody(v));
   const gs = jwGroups(v); T.jwGroups = gs;

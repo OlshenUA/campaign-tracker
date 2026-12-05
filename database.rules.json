@@ -39,6 +39,13 @@
             ".validate": "newData.hasChildren(['uid', 'text']) && newData.child('text').isString() && newData.child('text').val().length <= 20000"
           }
         },
+        "tasks": {
+          ".read": true,
+          "$task": {
+            ".write": "auth != null && (root.child('rooms').child($room).child('dms').child(auth.uid).exists() || root.child('rooms').child($room).child('members').child(auth.uid).exists())",
+            ".validate": "newData.hasChildren(['title']) && newData.child('title').isString() && newData.child('title').val().length <= 500"
+          }
+        },
         "mine": {
           "$uid": {
             ".read": "auth != null && auth.uid === $uid",
