@@ -561,3 +561,11 @@ h3.lore-t .btn{margin-left:auto}
 .steprow{display:flex;align-items:center;gap:6px;margin:0 0 6px}
 .steprow .st{flex:1;width:auto}
 .steprow .sd{width:auto;flex:none}
+/* квадратик стану завдання/кроку: ☐ відкрите, ✓ виконано, ✕ провалено */
+.tbox{flex:none;width:19px;height:19px;padding:0;margin:2px 0 0;border:1.5px solid var(--ink2);border-radius:3px;background:rgba(255,250,235,.6);color:var(--ink);font:700 14px/1 sans-serif;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.tbox.big{width:23px;height:23px;font-size:17px;margin:0}
+.tbox:hover{border-color:var(--accent)}
+.tbox.is-done{background:#3f5a2b;border-color:#3f5a2b;color:#fff8e6}
+.tbox.is-fail{background:#6e1f15;border-color:#6e1f15;color:#fff8e6}
+.task.failed .task-top h3{text-decoration:line-through;text-decoration-color:#8a2a1c;color:#7a3a2c}
+.steps li.failed span{text-decoration:line-through;text-decoration-color:#8a2a1c;color:#7a3a2c}

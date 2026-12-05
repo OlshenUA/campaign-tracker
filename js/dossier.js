@@ -133,7 +133,7 @@ function jwGroups(v){
   for (const t of allTasks(v)) if (!q || [t.title, t.text, t.source].join(' ').toLowerCase().includes(q)){
     const g = t.got || {}, d = t.doneAt || {};
     if (g.day != null || g.session) items.push({day: g.day ?? null, ses: g.session || null, o: 1, t: 'task', k: 'got', x: t});
-    if (t.done && (d.day != null || d.session)) items.push({day: d.day ?? null, ses: d.session || null, o: 1, t: 'task', k: 'done', x: t}); }
+    if ((t.done || t.failed) && (d.day != null || d.session)) items.push({day: d.day ?? null, ses: d.session || null, o: 1, t: 'task', k: 'done', x: t}); }
   for (const n of v.news || []) if (n.day != null && (!q || [n.title, n.text].join(' ').toLowerCase().includes(q))) items.push({day: n.day, o: 1, t: 'news', x: n});
   const sesOfDay = new Map(); for (const en of (v.entries || []).slice().sort(byDay)) if (en.session && !sesOfDay.has(en.day)) sesOfDay.set(en.day, en.session);
   for (const it of items) if (it.t !== 'entry' && !it.ses) it.ses = it.day != null ? sesOfDay.get(it.day) || null : null;
@@ -157,7 +157,7 @@ function jwItemHtml(v, it){
   if (it.t === 'entry') return entryHtml(v, it.x, {noSes: T.jw.mode === 'ses', later: true});
   if (it.t === 'note') return noteHtml(v, it.x);
   if (it.t === 'letter') return letterHtml(v, it.x);
-  if (it.t === 'task'){ const t = it.x, w = it.k === 'done' ? t.doneAt : t.got; return `<div class="jw-found"><span class="muted">${w && w.day != null ? esc(fmtDay(v, w.day, true)) + ' · ' : ''}${it.k === 'done' ? 'виконано завдання' : 'отримано завдання'}${t.source && it.k !== 'done' ? ' від ' + esc(t.source) : ''}:</span> <button class="chip" data-act="taskOpen" data-id="${esc(t.id)}">${t.done ? '☑' : '☐'} ${esc(t.title)}</button></div>`; }
+  if (it.t === 'task'){ const t = it.x, w = it.k === 'done' ? t.doneAt : t.got; return `<div class="jw-found"><span class="muted">${w && w.day != null ? esc(fmtDay(v, w.day, true)) + ' · ' : ''}${it.k === 'done' ? (t.failed && !t.done ? 'провалено завдання' : 'виконано завдання') : 'отримано завдання'}${t.source && it.k !== 'done' ? ' від ' + esc(t.source) : ''}:</span> <button class="chip" data-act="taskOpen" data-id="${esc(t.id)}">${t.done ? '✓' : t.failed ? '✕' : '☐'} ${esc(t.title)}</button></div>`; }
   if (it.t === 'lore'){ const l = it.x; return `<div class="jw-found ${l.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${l.day != null ? esc(fmtDay(v, l.day, true)) + ' · ' : ''}нові знання:</span> <button class="chip" data-act="loreOpen" data-id="${esc(l.id)}">📜 ${esc(l.title || 'Без назви')}</button>${(l.locs || []).map(x => locChip(v, x)).join('')}</div>`; }
   if (it.t === 'news'){ const n = it.x; return `<div class="jw-found ${n.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${esc(fmtDay(v, n.day, true))} · новини:</span> <button class="chip" data-act="newsOpen" data-id="${esc(n.id)}">📰 ${esc(n.title || 'Газета')}</button></div>`; }
   const d = it.x; return `<div class="jw-found ${d.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${esc(fmtDay(v, d.day, true))} · знайдено:</span> ${docChip(v, d.id)}${d.loc && elById(v, d.loc) ? ' ' + locChip(v, d.loc) : ''}</div>`; }
