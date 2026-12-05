@@ -606,3 +606,9 @@ h3.lore-t .btn{margin-left:auto}
 .tile .tbody .chips{margin:0 0 3px}
 .tile.open{grid-column:1 / -1;cursor:zoom-out}
 .tile.open .tbody{max-height:none;-webkit-mask-image:none;mask-image:none}
+
+/* знання: ↑ ↓ майстру — кнопки поряд, праворуч */
+.chapter > h2 .btn + .btn,h3.lore-t .btn + .btn{margin-left:0}
+.chapter > h2,h3.lore-t{column-gap:6px}
+.btn.mv{padding-left:7px;padding-right:7px}
+.btn.mv:disabled{opacity:.3;cursor:default}

@@ -46,6 +46,7 @@
   entries: [{id:'e…', kind /* немає = подія | 'moment' | 'hook' */, done /* зачіпку розкрито */, day, session, title, text, locs: [], chars: [], docs: [], hidden, secret}],
   docs: [{id:'h…', title, type: 'text'|'image', text, file /* id у dmfiles */, src /* файл з репо: assets/… */, day, session, loc, chars /* кому дісталась */, hidden, secret}],
   lore: [{id:'k…', title, section /* секція: Боги, Магія… */, locs: [] /* місця: глава «Ваші знання про це місце» в досьє */, day, session /* з'являється в хроніці */, text, src /* assets/….md */, img, to: [charId…] /* порожньо — усім */, hidden, secret}],
+  loreSecs: ['Боги', '', …],  // порядок секцій знань ('' — «Загальне»), ↑↓ майстра; порядок статей у секції — порядок у lore
   news: [{id:'w…', title /* назва газети */, day, src /* зображення */, text, hidden}],
   status: [{id:'z…', kind: 'relation'|'problem'|'region'|'perk', title, rtype /* 'person' — персонаж світу */, faction /* id фракції */, text, img, level, who: [charId…], loc, hidden, secret}] }
 ```

@@ -274,7 +274,16 @@ const _loreLoading = {};
 function srcTextNow(src){ const u = srcUrl(src); if (u in _srcText) return _srcText[u];
   if (!_loreLoading[u]){ _loreLoading[u] = 1; docText({src}).then(t => { if (t == null) _srcText[u] = `*Не вдалося завантажити ${src}.*`; delete _loreLoading[u]; renderView(); }); } return null; }
 // Знання групуються за секціями (l.section): секція — глава, знання в ній — підпункти змісту. Без секцій — кожне знання окремою главою.
-const loreSections = v => [...new Set((v.lore || []).map(l => (l.section || '').trim()).filter(Boolean))];
+// Порядок секцій — C.loreSecs (назви; '' — «Загальне»), решта — за першою появою; порядок знань у секції — порядок у C.lore.
+const loreSec = l => (l.section || '').trim();
+function loreSecOrder(v, ls){ const ord = v.loreSecs || [], all = [...new Set((ls || v.lore || []).map(loreSec))];
+  const at = s => { const i = ord.indexOf(s); return i < 0 ? (s ? 1e6 : -1) : i; };   // нова «Загальне» — згори, нові секції — внизу
+  return all.map((s, i) => [s, at(s), i]).sort((a, b) => (a[1] - b[1]) || (a[2] - b[2])).map(x => x[0]); }
+const loreSections = v => loreSecOrder(v).filter(Boolean);
+ACT.moveLoreSec = d => { const C = T.C, list = loreSecOrder(C), i = list.indexOf(d.s), j = i + +d.dir; if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]]; C.loreSecs = list; changed(); };
+ACT.moveLore = d => { const C = T.C, i = C.lore.findIndex(l => l.id === d.id); if (i < 0) return; const s = loreSec(C.lore[i]), dir = +d.dir;
+  for (let j = i + dir; j >= 0 && j < C.lore.length; j += dir) if (loreSec(C.lore[j]) === s){ [C.lore[i], C.lore[j]] = [C.lore[j], C.lore[i]]; changed(); return; } };
 function loreParts(v, l){ const dmv = dmView(), t = l.src ? srcTextNow(l.src) : l.text, to = (l.to || []).map(id => (charOf(v, id) || {}).name).filter(Boolean);
   const meta = [l.day != null ? fmtDay(v, l.day, true) : '', sessionOf(v, l.session) ? 'сесія ' + sessionOf(v, l.session).n : ''].filter(Boolean).join(' · '), locs = (l.locs || []).map(x => locChip(v, x)).join('');
   return {sub: [meta, to.length ? 'для: ' + to.join(', ') : '', l.hidden && dmv ? 'приховано від гравців' : ''].filter(Boolean).join(' · '), locs,
@@ -282,12 +291,15 @@ function loreParts(v, l){ const dmv = dmView(), t = l.src ? srcTextNow(l.src) : 
     body: `${locs ? `<div class="chips">${locs}</div>` : ''}${l.img ? `<img class="dos-img" src="${esc(srcUrl(l.img))}" alt="" data-act="zoomImg" title="Клік — збільшити">` : ''}${t == null ? '<p class="muted">Завантаження…</p>' : `<div class="md notoc">${md(t)}</div>`}${l.src && l.text ? `<div class="md notoc">${md(l.text)}</div>` : ''}${dmv && l.secret ? `<div class="secret md notoc">${md(l.secret)}</div>` : ''}`}; }
 function loreBody(v){ const dmv = dmView(), ls = loreFor(v);
   if (!ls.length) return `<p class="muted" style="text-align:center">${dmv ? 'Тут — довідки про світ, які ти відкриваєш гравцям: усім або окремим персонажам, розкладені по секціях (боги, магія…). «+ Знання» вгорі.' : 'Поки що нічого не відомо.'}</p>`;
-  const secs = loreSections(v).filter(s => ls.some(l => (l.section || '').trim() === s)), loose = ls.filter(l => !(l.section || '').trim());
-  if (!secs.length) return ls.map(l => { const p = loreParts(v, l); return chapter('k' + l.id, l.title || 'Без назви', p.body, {cls: l.hidden && dmv ? 'is-hidden' : '', sub: p.sub, tools: p.tools}); }).join('');
-  const item = l => { const p = loreParts(v, l);
-    return `<article class="lore-item ${l.hidden && dmv ? 'is-hidden' : ''}" id="ch-k${esc(l.id)}"><h3 class="toc-sub lore-t" data-title="${esc(l.title || 'Без назви')}">${esc(l.title || 'Без назви')}${p.sub ? `<small>${esc(p.sub)}</small>` : ''}${p.tools}</h3>${p.body}</article>`; };
-  const sec = (key, title, arr) => chapter('ks' + key, title, arr.map(item).join(''), {sub: plural(arr.length, 'запис', 'записи', 'записів'), tools: dmv ? ` <button class="btn solid small" data-act="newLore" data-section="${esc(key ? title : '')}">+ сюди</button>` : ''});
-  return (loose.length ? sec('', 'Загальне', loose) : '') + secs.map((s, i) => sec(String(i + 1), s, ls.filter(l => (l.section || '').trim() === s))).join(''); }
+  // майстру — ↑ ↓ біля секцій і статей (порядок бачать і гравці)
+  const secs = loreSecOrder(v, ls), arrows = (act, attr, i, n, what) => dmv && n > 1 ? `<button class="btn solid small mv" data-act="${act}" ${attr} data-dir="-1" title="${what} вище" ${i === 0 ? 'disabled' : ''}>↑</button><button class="btn solid small mv" data-act="${act}" ${attr} data-dir="1" title="${what} нижче" ${i === n - 1 ? 'disabled' : ''}>↓</button>` : '';
+  const tools = (l, arr) => (dmv ? ' ' : '') + arrows('moveLore', `data-id="${esc(l.id)}"`, arr.indexOf(l), arr.length, 'Статтю') + loreParts(v, l).tools;
+  if (secs.length === 1 && !secs[0]) return ls.map(l => { const p = loreParts(v, l); return chapter('k' + l.id, l.title || 'Без назви', p.body, {cls: l.hidden && dmv ? 'is-hidden' : '', sub: p.sub, tools: tools(l, ls)}); }).join('');
+  const item = (l, arr) => { const p = loreParts(v, l);
+    return `<article class="lore-item ${l.hidden && dmv ? 'is-hidden' : ''}" id="ch-k${esc(l.id)}"><h3 class="toc-sub lore-t" data-title="${esc(l.title || 'Без назви')}">${esc(l.title || 'Без назви')}${p.sub ? `<small>${esc(p.sub)}</small>` : ''}${tools(l, arr)}</h3>${p.body}</article>`; };
+  return secs.map((s, i) => { const arr = ls.filter(l => loreSec(l) === s);
+    return chapter('ks' + (s ? i + 1 : ''), s || 'Загальне', arr.map(l => item(l, arr)).join(''), {sub: plural(arr.length, 'запис', 'записи', 'записів'),
+      tools: dmv ? ` ${arrows('moveLoreSec', `data-s="${esc(s)}"`, i, secs.length, 'Секцію')}<button class="btn solid small" data-act="newLore" data-section="${esc(s)}">+ сюди</button>` : ''}); }).join(''); }
 ACT.loreOpen = d => { T.jw.tab = 'lore'; T.jwJumpTo = 'ch-k' + d.id; openView({t: 'journal'}); };
 ACT.newLore = d => editLore(null, d && d.section);
 ACT.editLore = d => editLore(d.id);
