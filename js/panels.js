@@ -60,7 +60,7 @@ const seeNote = n => isDM() || n.share === 'party' || (n.char ? n.char === T.cha
 const asCharField = (cur, what) => isDM() ? `<label class="field"><span>Від імені — ${what} з'явиться на аркуші персонажа, і гравець її побачить (змінювати зможеш лише ти)</span><select id="asChar"><option value="">Майстер — від себе</option>${(T.C.chars || []).map(c => `<option value="${esc(c.id)}" ${c.id === cur ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>` : '';
 const SHARE = [['party', 'Увесь загін'], ['dm', 'Я і майстер'], ['me', 'Лише я']];
 const shareOf = (n, priv) => priv ? 'me' : n && n.share === 'party' ? 'party' : 'dm';
-const shareRadios = cur => `<div class="field"><span>Хто бачить</span><div class="toolrow share">${SHARE.map(([k, t]) => `<label class="check" style="margin:0"><input type="radio" name="nShare" value="${k}" ${k === cur ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div></div>`;
+const shareRadios = (cur, noParty) => `<div class="field"><span>Хто бачить</span><div class="toolrow share">${SHARE.filter(([k]) => !noParty || k !== 'party').map(([k, t]) => `<label class="check" style="margin:0"><input type="radio" name="nShare" value="${k}" ${k === cur ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div></div>`;
 // Записати нотатку/лист туди, де її бачать ті, кого вибрано (переносить між notes/ і mine/).
 async function saveShared(id, wasPriv, share, rec){ const R = roomPath(T.room), up = {}, toPriv = share === 'me';
   if (share === 'party') rec.share = 'party'; else delete rec.share;

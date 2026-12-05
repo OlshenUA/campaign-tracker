@@ -129,7 +129,7 @@ function jwGroups(v){
   for (const n of allNotes()) if (!q || [n.text, n.author, (charOf(v, n.char) || {}).name, n.loc ? elName(v, n.loc) : ''].join(' ').toLowerCase().includes(q)) items.push({day: n.day ?? null, o: 2, c: n.created || 0, t: 'note', x: n});
   for (const d of v.docs || []) if (d.day != null && (!q || (d.title || '').toLowerCase().includes(q))) items.push({day: d.day, ses: d.session || null, o: 1, t: 'doc', x: d});
   for (const l of loreFor(v)) if ((l.day != null || l.session) && (!q || [l.title, l.section, l.text].join(' ').toLowerCase().includes(q))) items.push({day: l.day ?? null, ses: l.session || null, o: 1, t: 'lore', x: l});
-  for (const n of allLetters()) if (n.day != null && (!q || [n.to, n.text, n.author].join(' ').toLowerCase().includes(q))) items.push({day: n.day, o: 2, c: n.created || 0, t: 'letter', x: n});
+  for (const n of allLetters()) if ((n.day != null || n.session) && (!q || [n.to, n.text, n.author].join(' ').toLowerCase().includes(q))) items.push({day: n.day ?? null, ses: n.session || null, o: 2, c: n.created || 0, t: 'letter', x: n});
   for (const n of v.news || []) if (n.day != null && (!q || [n.title, n.text].join(' ').toLowerCase().includes(q))) items.push({day: n.day, o: 1, t: 'news', x: n});
   const sesOfDay = new Map(); for (const en of (v.entries || []).slice().sort(byDay)) if (en.session && !sesOfDay.has(en.day)) sesOfDay.set(en.day, en.session);
   for (const it of items) if (it.t !== 'entry' && !it.ses) it.ses = it.day != null ? sesOfDay.get(it.day) || null : null;

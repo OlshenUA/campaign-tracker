@@ -86,12 +86,14 @@ function charSheetHtml(id){
       <h1>${esc(c.name)}</h1>${charDesc(c).trim() ? `<div class="lead md">${md(charDesc(c))}</div>` : ''}${canEditDesc(id) ? `<button class="btn solid small" data-act="editDesc" data-id="${esc(id)}">✎ Короткий опис</button>` : ''}<div class="orn">❦</div></header>
     ${ch}</article></div>`; }
 // ---------- листи персонажа: нотатка {letter: true, to, day /* написано */, sent /* надіслано */, text, share} ----------
+// Лист бачить лише його персонаж (з будь-якого пристрою) і майстер; старе share:'party' для листів не діє.
+const seeLetter = n => isDM() || (n.char ? n.char === T.charId : n.uid === store.uid);
 function allLetters(){ const out = [];
-  for (const [src, priv] of [[T.notes, false], [T.mine, true]]) for (const id in src || {}){ const n = src[id]; if (n && n.letter && seeNote(n)) out.push(Object.assign({id, private: priv}, n)); }
+  for (const [src, priv] of [[T.notes, false], [T.mine, true]]) for (const id in src || {}){ const n = src[id]; if (n && n.letter && seeLetter(n)) out.push(Object.assign({id, private: priv}, n)); }
   return out.sort((a, b) => ((a.day ?? 1e12) - (b.day ?? 1e12)) || (a.created || 0) - (b.created || 0)); }
 function letterHtml(v, n){ const mine = myNote(n), canDel = mine || isDM(), t = n.text || '', long = t.length > 450 || t.split(String.fromCharCode(10)).length > 7, open = !!(T.openLetters || {})[n.id];
-  const dates = [n.day != null ? 'написано ' + fmtDay(v, n.day, true) : '', n.sent != null ? 'надіслано ' + fmtDay(v, n.sent, true) : 'не надіслано'].filter(Boolean).join(' · ');
-  return `<article class="letter ${n.private ? 'private' : ''} ${long && !open ? 'closed' : ''}"><div class="emeta"><b>✉ ${n.to ? 'Кому: ' + esc(n.to) : 'Без адресата'}</b> · <span>${esc(dates)}</span>${n.private ? ' · <span class="badge">лише для мене</span>' : n.share === 'party' ? ' · <span class="badge">бачить загін</span>' : ''}
+  const dates = [sessionOf(v, n.session) ? 'сесія ' + sessionOf(v, n.session).n : '', n.day != null ? 'написано ' + fmtDay(v, n.day, true) : '', n.sent != null ? 'надіслано ' + fmtDay(v, n.sent, true) : 'не надіслано'].filter(Boolean).join(' · ');
+  return `<article class="letter ${n.private ? 'private' : ''} ${long && !open ? 'closed' : ''}"><div class="emeta"><b>✉ ${n.to ? 'Кому: ' + esc(n.to) : 'Без адресата'}</b> · <span>${esc(dates)}</span>${n.private ? ' · <span class="badge">лише для мене</span>' : ''}
     <span class="etools">${mine ? `<button class="btn small" data-act="editLetter" data-id="${esc(n.id)}" data-priv="${n.private ? 1 : ''}" title="Змінити">✎</button>` : ''}${canDel ? `<button class="btn small" data-act="delNote" data-id="${esc(n.id)}" data-priv="${n.private ? 1 : ''}" title="Видалити">🗑</button>` : ''}</span></div>
     <div class="md ltext">${md(n.text || '')}</div>${long ? `<button class="link ltog" data-act="letterToggle" data-id="${esc(n.id)}">${open ? 'Згорнути ▴' : 'Розгорнути ▾'}</button>` : ''}</article>`; }
 // Довгий лист показується згорнутим (кілька рядків); стан — T.openLetters, тож переживає перемальовування.
@@ -100,19 +102,20 @@ ACT.newLetter = d => editLetter(null, false, d && d.char);
 ACT.editLetter = d => { const n = (d.priv ? T.mine : T.notes)[d.id]; if (n && !myNote(n)) return toast('Це лист іншого персонажа'); editLetter(d.id, !!d.priv); };
 function editLetter(id, priv, forChar){
   const v = V(), old = id && (priv ? T.mine : T.notes)[id]; if (id && !old) return;
-  const n = old ? Object.assign({}, old) : {to: '', text: '', day: T.day, sent: null, char: forChar || null};
+  const n = old ? Object.assign({}, old) : {to: '', text: '', day: T.day, sent: null, char: forChar || null, session: (typeof lastSessionId === 'function' && isDM()) ? lastSessionId() : null};
   openDialog({title: old ? 'Лист' : 'Новий лист', wide: true,
     body: `${asCharField(n.char, 'лист')}<label class="field"><span>Кому</span><input type="text" id="lTo" value="${esc(n.to || '')}" placeholder="Напр.: Барон Вальд, замок Гнилий Брід"></label>
       <label class="field"><span>Текст листа</span><textarea id="lX" rows="9" placeholder="Шановний…">${esc(n.text || '')}</textarea></label>
       <div class="row"><div class="field"><label class="check" style="margin:0 0 4px"><input type="checkbox" id="lDo" ${n.day != null ? 'checked' : ''}> Коли написано (дата в грі)</label><div id="lDayBox">${dateInput(v, 'lD', n.day ?? T.day)}</div></div>
+        <label class="field"><span>Сесія — під нею лист стоїть у хроніці журналу</span><select id="lSes"><option value="">— за датою написання —</option>${(v.sessions || []).slice().sort((a, b) => (+b.n || 0) - (+a.n || 0)).map(s => `<option value="${esc(s.id)}" ${s.id === n.session ? 'selected' : ''}>№${esc(s.n)}${s.title ? ' · ' + esc(s.title) : ''}</option>`).join('')}</select></label>
         <div class="field"><label class="check" style="margin:0 0 4px"><input type="checkbox" id="lSo" ${n.sent != null ? 'checked' : ''}> Надіслано</label><div id="lSentBox">${dateInput(v, 'lS', n.sent ?? n.day ?? T.day)}</div></div></div>
-      ${shareRadios(old ? shareOf(n, priv) : 'dm')}`,
+      ${shareRadios(old && priv ? 'me' : 'dm', true)}`,
     buttons: [{label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: async dlg => {
       const text = val(dlg, '#lX').trim(); if (!text){ toast('Лист порожній'); return false; }
       const ch = isDM() ? val(dlg, '#asChar') || null : old ? old.char : T.charId, c = ch && charOf(v, ch), share = ($('input[name=nShare]:checked', dlg.el) || {}).value || 'dm';
       const rec = {uid: store.uid, letter: true, author: c ? c.name : isDM() ? 'Майстер' : old ? old.author : authorName(), char: ch || null, to: val(dlg, '#lTo').trim(), text,
-        day: checked(dlg, '#lDo') ? readDateInput(v, 'lD', dlg.el) : null, sent: checked(dlg, '#lSo') ? readDateInput(v, 'lS', dlg.el) : null, created: (old && old.created) || Date.now(), updated: Date.now()};
-      for (const k of ['char', 'day', 'sent']) if (rec[k] == null) delete rec[k]; if (!rec.to) delete rec.to;
+        day: checked(dlg, '#lDo') ? readDateInput(v, 'lD', dlg.el) : null, sent: checked(dlg, '#lSo') ? readDateInput(v, 'lS', dlg.el) : null, session: val(dlg, '#lSes') || null, created: (old && old.created) || Date.now(), updated: Date.now()};
+      for (const k of ['char', 'day', 'sent', 'session']) if (rec[k] == null) delete rec[k]; if (!rec.to) delete rec.to;
       try { await saveShared(id || newId('l'), old ? priv : null, share, rec); } catch (e){ toast('Не вдалося зберегти: ' + e.message); return false; } }}],
     onMount(dlg){ const s = () => { $('#lDayBox', dlg.el).hidden = !checked(dlg, '#lDo'); $('#lSentBox', dlg.el).hidden = !checked(dlg, '#lSo'); };
       $('#lDo', dlg.el).addEventListener('change', s); $('#lSo', dlg.el).addEventListener('change', s); s(); } }); }
