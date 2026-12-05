@@ -639,3 +639,8 @@ h3.lore-t .btn{margin-left:auto}
 .jw-fold.k-moment{border-left:3px solid var(--accent)}
 .mdtable th,.mdtable td{word-break:normal;overflow-wrap:normal;min-width:4.5em}
 .mdtable th:first-child,.mdtable td:first-child{white-space:nowrap}
+/* Зміст зі згортаними главами (.toc.fold — знання) */
+.toc .tw{display:inline-block;width:14px;margin-left:-4px;font-size:11px;color:var(--ink2);transition:transform .15s}
+.toc .tg.open .tw{transform:rotate(90deg)}
+.toc .tg:not(.open) .tsubs{display:none}
+@media (max-width:860px){ .toc .tg, .toc .tsubs{display:contents} .toc .tw{display:none} }

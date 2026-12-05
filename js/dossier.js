@@ -74,13 +74,18 @@ ACT.zoomImg = (d, el) => el.classList.toggle('zoom');
 // Глава — <section class="chapter" id data-title><h2>…</h2>…</section>; підзаголовки .md h3 — пункти змісту другого рівня.
 function chapter(id, title, inner, o){ o = o || {};
   return `<section class="chapter ${o.cls || ''}" id="ch-${esc(id)}" data-title="${esc(title)}"><h2>${esc(title)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}${o.tools || ''}</h2>${inner}</section>`; }
+// .toc.fold — глави змісту згортаються (типово згорнуті): клік по закритій розгортає й гортає до неї, по відкритій — згортає; ▸ лише перемикає.
 function mountToc(el){
-  const toc = $('.toc', el), b = $('.vbody', el); if (!toc || !b) return; let n = 0, h = '<b>Зміст</b>';
-  for (const s of $$('.page .chapter', el)){ h += `<a data-to="${s.id}">${esc(s.dataset.title)}</a>`;
-    for (const h3 of $$('.toc-sub, .md:not(.notoc) h3', s)){ h3.id = h3.id || s.id + '-' + (++n); h += `<a class="sub" data-to="${h3.id}">${esc(h3.dataset.title || h3.textContent)}</a>`; } }
+  const toc = $('.toc', el), b = $('.vbody', el); if (!toc || !b) return; let n = 0, h = '<b>Зміст</b>'; const fold = toc.classList.contains('fold'), open = T.tocOpen = T.tocOpen || {};
+  for (const s of $$('.page .chapter', el)){ let sub = '';
+    for (const h3 of $$('.toc-sub, .md:not(.notoc) h3', s)){ h3.id = h3.id || s.id + '-' + (++n); sub += `<a class="sub" data-to="${h3.id}">${esc(h3.dataset.title || h3.textContent)}</a>`; }
+    h += fold && sub ? `<div class="tg${open[s.id] ? ' open' : ''}" data-tg="${s.id}"><a data-to="${s.id}" data-fold><span class="tw" aria-hidden="true">▸</span>${esc(s.dataset.title)}</a><div class="tsubs">${sub}</div></div>` : `<a data-to="${s.id}">${esc(s.dataset.title)}</a>${sub}`; }
   toc.innerHTML = h;
+  const setOpen = (g, on) => { g.classList.toggle('open', on); open[g.dataset.tg] = on; };
   let pin = null; for (const ev of ['wheel', 'touchstart', 'keydown']) b.addEventListener(ev, () => { pin = null; }, {passive: true});   // кліком вибрана глава світиться, навіть якщо до неї не докрутити
-  toc.addEventListener('click', e => { const a = e.target.closest('[data-to]'); if (!a) return; const t = document.getElementById(a.dataset.to); if (!t) return; pin = a.dataset.to; mark();
+  toc.addEventListener('click', e => { const a = e.target.closest('[data-to]'); if (!a) return;
+    if (a.hasAttribute('data-fold')){ const g = a.parentNode, was = g.classList.contains('open'); setOpen(g, !was); if (was || e.target.closest('.tw')) return; }
+    const t = document.getElementById(a.dataset.to); if (!t) return; pin = a.dataset.to; mark();
     b.scrollTo({top: t.getBoundingClientRect().top - b.getBoundingClientRect().top + b.scrollTop - (matchMedia('(max-width:860px)').matches ? toc.offsetHeight + 8 : 8), behavior: 'smooth'}); });
   const mark = () => { const top = b.getBoundingClientRect().top + 60; let cur = null;
     for (const s of $$('.page .chapter', el)) if (s.getBoundingClientRect().top <= top) cur = s.id; if (pin) cur = pin;
@@ -184,7 +189,7 @@ function jwGroupBody(v, g){ const main = g.items.filter(it => !jwFold(it)), open
     return `<details class="jw-fold k-${k}" data-jo="${esc(key)}" ${isOpen ? 'open' : ''}><summary>${t} <small>${arr.length}${sub}</small></summary><div class="jw-fold-in">${inner}</div></details>`; }).join(''); }
 const JW_TABS = [['chron', 'Хроніка'], ['tasks', 'Завдання'], ['lore', 'Знання'], ['docs', 'Роздатки']];
 function jwHead(tab, extra){ return `<div class="vhead jw-head"><div class="bigtabs" role="tablist" aria-label="Журнал">${JW_TABS.map(([k, t]) => `<button class="bigtab" role="tab" data-act="jwTab" data-t="${k}" aria-pressed="${tab === k}">${t}</button>`).join('')}</div><span class="spacer"></span>${extra || ''}<button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div>`; }
-function bookPage(kind, title, body){ return `<div class="vbody book"><nav class="toc" aria-label="Зміст"></nav><article class="page"><header class="page-title"><div class="vkind">${esc(kind)}</div><h1>${esc(title)}</h1><div class="orn">❦</div></header>${body}</article></div>`; }
+function bookPage(kind, title, body, tocCls){ return `<div class="vbody book"><nav class="toc${tocCls ? ' ' + tocCls : ''}" aria-label="Зміст"></nav><article class="page"><header class="page-title"><div class="vkind">${esc(kind)}</div><h1>${esc(title)}</h1><div class="orn">❦</div></header>${body}</article></div>`; }
 // Роздатки: глави — сесії, у яких їх знайшли.
 function docsBody(v){ const ds = (v.docs || []).slice().sort(byDay);
   if (!ds.length) return `<p class="muted" style="text-align:center">${dmView() ? 'Роздаток ще немає. Нові приховані, доки не позначиш «Гравці вже знайшли».' : 'Загін ще нічого не знайшов.'}</p>`;
@@ -195,7 +200,7 @@ ACT.jwTab = d => { T.jw.tab = d.t; renderView(); };
 function journalWinHtml(){
   const v = V(), jw = T.jw, tab = jw.tab || 'chron', dmv = dmView();
   if (tab === 'tasks') return jwHead(tab, '<button class="btn primary small" data-act="newTask">+ Завдання</button>') + bookPage(v.name || '', 'Завдання', tasksBody(v));
-  if (tab === 'lore') return jwHead(tab, dmv ? '<button class="btn primary small" data-act="newLore">+ Знання</button>' : '') + bookPage(v.name || '', 'Знання', loreBody(v));
+  if (tab === 'lore') return jwHead(tab, dmv ? '<button class="btn primary small" data-act="newLore">+ Знання</button>' : '') + bookPage(v.name || '', 'Знання', loreBody(v), 'fold');
   if (tab === 'docs') return jwHead(tab, dmv ? '<button class="btn primary small" data-act="newDoc" data-type="text">+ Текст</button><button class="btn primary small" data-act="newDoc" data-type="image">+ Зображення</button>' : '') + bookPage(v.name || '', 'Роздатки', docsBody(v));
   const gs = jwGroups(v); T.jwGroups = gs;
   if (!gs.some(g => g.key === jw.at)) jw.at = jwGroupFor(gs, T.day);
