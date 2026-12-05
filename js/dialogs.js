@@ -34,7 +34,7 @@ ACT.editEntry = d => editEntry(d.id);
 function editEntry(id, preset){
   const C = T.C, old = id && C.entries.find(e => e.id === id); if (id && !old) return;
   const en = old ? clone(old) : Object.assign({id: newId('e'), day: T.day, session: lastSessionId(), title: '', text: '', locs: [], chars: [], docs: [], hidden: false, secret: ''}, preset || {});
-  const party = partyOf(C, T.party) || C.parties[0], ses = C.sessions.slice().sort((a, b) => (+b.n || 0) - (+a.n || 0));
+  const ses = C.sessions.slice().sort((a, b) => (+b.n || 0) - (+a.n || 0));
   const kind = entryKind(en);
   const body = `<div class="toolrow kinds">${Object.keys(ENTRY_KINDS).map(k => `<label class="check" style="margin:0"><input type="radio" name="enKind" value="${k}" ${k === kind ? 'checked' : ''}> ${ENTRY_KINDS[k].icon} ${esc(ENTRY_KINDS[k].name)}</label>`).join('')}
       <label class="check" id="enDoneBox" style="margin:0 0 0 auto"><input type="checkbox" id="enDone" ${en.done ? 'checked' : ''}> розкрито / відпрацьовано</label></div>
@@ -46,8 +46,7 @@ function editEntry(id, preset){
     <label class="field"><span>Що сталося</span><textarea id="enText" rows="8" placeholder="**жирний**, *курсив*, порожній рядок — новий абзац, > цитата">${esc(en.text)}</textarea></label>
     ${C.docs.length ? `<div class="field"><span>Роздатки до запису</span><div class="checks">${C.docs.map(d => `<label class="check"><input type="checkbox" value="${d.id}" ${en.docs.includes(d.id) ? 'checked' : ''} data-doc>${esc(d.title || 'Без назви')}</label>`).join('')}</div></div>` : ''}
     <label class="field secret"><span>Таємне — бачить лише майстер</span><textarea id="enSecret" rows="3">${esc(en.secret || '')}</textarea></label>
-    <label class="check"><input type="checkbox" id="enHidden" ${en.hidden ? 'checked' : ''}> Приховати весь запис від гравців</label>
-    ${old ? '' : `<label class="check"><input type="checkbox" id="enTrack" ${preset && preset.locs ? 'checked' : ''}> Позначити на маршруті: «${esc(party.name)}» у першому місці запису цього дня</label>`}`;
+    <label class="check"><input type="checkbox" id="enHidden" ${en.hidden ? 'checked' : ''}> Приховати весь запис від гравців</label>`;
   openDialog({title: old ? 'Запис журналу' : 'Новий запис', body, wide: true,
     buttons: [old && {label: 'Видалити', danger: true, left: true, onClick: async () => { if (!(await confirmDialog('Видалити цей запис журналу?', 'Видалити', true))) return false; C.entries = C.entries.filter(e => e.id !== id); changed(); }},
       {label: 'Скасувати'},
@@ -61,7 +60,6 @@ function editEntry(id, preset){
         if (en.kind === 'event') delete en.kind; if (!en.done || en.kind !== 'hook') delete en.done;
         tidy(en); if (!en.hidden) delete en.hidden;
         if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, en); } else C.entries.push(en);
-        if (!old && checked(dlg, '#enTrack') && en.locs[0]) addTrackPointAt(en.locs[0], day, true);
         changed(); }}],
     onMount(dlg){ const box = $('#enLocs', dlg.el);
       const ks = () => { $('#enDoneBox', dlg.el).hidden = (($('input[name=enKind]:checked', dlg.el) || {}).value !== 'hook'); }; $$('input[name=enKind]', dlg.el).forEach(r => r.addEventListener('change', ks)); ks(); const draw = () => { box.innerHTML = en.locs.map(l => `<span class="chip static">📍 ${esc(elName(C, l))}<button type="button" class="link rm" data-rm="${esc(l)}" aria-label="Прибрати">×</button></span>`).join('') || '<span class="hint" style="margin:0">не вибрано — додай зі списку або спершу клікни місце на мапі</span>'; };
