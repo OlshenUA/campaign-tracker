@@ -89,11 +89,13 @@ function charSheetHtml(id){
 function allLetters(){ const out = [];
   for (const [src, priv] of [[T.notes, false], [T.mine, true]]) for (const id in src || {}){ const n = src[id]; if (n && n.letter && seeNote(n)) out.push(Object.assign({id, private: priv}, n)); }
   return out.sort((a, b) => ((a.day ?? 1e12) - (b.day ?? 1e12)) || (a.created || 0) - (b.created || 0)); }
-function letterHtml(v, n){ const mine = myNote(n), canDel = mine || isDM();
+function letterHtml(v, n){ const mine = myNote(n), canDel = mine || isDM(), t = n.text || '', long = t.length > 450 || t.split(String.fromCharCode(10)).length > 7, open = !!(T.openLetters || {})[n.id];
   const dates = [n.day != null ? 'написано ' + fmtDay(v, n.day, true) : '', n.sent != null ? 'надіслано ' + fmtDay(v, n.sent, true) : 'не надіслано'].filter(Boolean).join(' · ');
-  return `<article class="letter ${n.private ? 'private' : ''}"><div class="emeta"><b>✉ ${n.to ? 'Кому: ' + esc(n.to) : 'Без адресата'}</b> · <span>${esc(dates)}</span>${n.private ? ' · <span class="badge">лише для мене</span>' : n.share === 'party' ? ' · <span class="badge">бачить загін</span>' : ''}
+  return `<article class="letter ${n.private ? 'private' : ''} ${long && !open ? 'closed' : ''}"><div class="emeta"><b>✉ ${n.to ? 'Кому: ' + esc(n.to) : 'Без адресата'}</b> · <span>${esc(dates)}</span>${n.private ? ' · <span class="badge">лише для мене</span>' : n.share === 'party' ? ' · <span class="badge">бачить загін</span>' : ''}
     <span class="etools">${mine ? `<button class="btn small" data-act="editLetter" data-id="${esc(n.id)}" data-priv="${n.private ? 1 : ''}" title="Змінити">✎</button>` : ''}${canDel ? `<button class="btn small" data-act="delNote" data-id="${esc(n.id)}" data-priv="${n.private ? 1 : ''}" title="Видалити">🗑</button>` : ''}</span></div>
-    <div class="md">${md(n.text || '')}</div></article>`; }
+    <div class="md ltext">${md(n.text || '')}</div>${long ? `<button class="link ltog" data-act="letterToggle" data-id="${esc(n.id)}">${open ? 'Згорнути ▴' : 'Розгорнути ▾'}</button>` : ''}</article>`; }
+// Довгий лист показується згорнутим (кілька рядків); стан — T.openLetters, тож переживає перемальовування.
+ACT.letterToggle = (d, el) => { T.openLetters = T.openLetters || {}; const open = T.openLetters[d.id] = !T.openLetters[d.id]; const a = el.closest('.letter'); a.classList.toggle('closed', !open); el.textContent = open ? 'Згорнути ▴' : 'Розгорнути ▾'; };
 ACT.newLetter = () => editLetter(null, false);
 ACT.editLetter = d => { const n = (d.priv ? T.mine : T.notes)[d.id]; if (n && !myNote(n)) return toast('Це лист іншого персонажа'); editLetter(d.id, !!d.priv); };
 function editLetter(id, priv){
