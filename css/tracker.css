@@ -569,3 +569,21 @@ h3.lore-t .btn{margin-left:auto}
 .tbox.is-fail{background:#6e1f15;border-color:#6e1f15;color:#fff8e6}
 .task.failed .task-top h3{text-decoration:line-through;text-decoration-color:#8a2a1c;color:#7a3a2c}
 .steps li.failed span{text-decoration:line-through;text-decoration-color:#8a2a1c;color:#7a3a2c}
+
+/* довідка «?»: покрокова, зі знімками */
+.card.help-card{max-width:1020px;width:100%}
+.hpage{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:22px;align-items:start;min-height:360px}
+.hpage.notext-img{grid-template-columns:1fr}
+.hshot{border:1px solid rgba(42,27,14,.35);border-radius:6px;overflow:hidden;box-shadow:0 3px 14px rgba(42,27,14,.25);background:#d9c08a}
+.hshot img{display:block;width:100%;height:auto}
+.hcrop{width:100%;background-repeat:no-repeat}
+.htext h4{margin:0 0 6px;font:400 26px/1.15 Kurale,serif}
+.htext .hlead{margin:0 0 10px;font-style:italic;color:var(--ink2);line-height:1.4}
+.htext ul{margin:0;padding-left:1.2em}
+.htext li{margin:0 0 7px;line-height:1.45}
+.hnav{display:flex;align-items:center;gap:10px;margin-right:auto}
+.hnav .btn:disabled{opacity:.35;cursor:default}
+.hdots{display:flex;gap:7px;flex-wrap:wrap;justify-content:center}
+.hdot{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--ink2);background:transparent;padding:0;cursor:pointer}
+.hdot.on{background:var(--accent);border-color:var(--accent)}
+@media (max-width:760px){ .hpage{grid-template-columns:1fr;gap:12px;min-height:0} .hnav{gap:6px} }

@@ -48,7 +48,8 @@ function pickChar(first){
 function setChar(id, name){
   const c = id ? charOf(V(), id) : null; T.charId = c ? c.id : null;
   if (c) T.name = c.name; else if (name){ T.name = name; lsSet('name', name); }
-  saveSession(); writeMember(); refresh(); }
+  saveSession(); writeMember(); refresh();
+  if (T.helpAfterPick){ T.helpAfterPick = false; helpFirstTime(); } }
 function writeMember(){ if (!T.room) return; store.set(roomPath(T.room, 'members/' + store.uid), Object.assign({name: authorName(), role: T.role, seen: Date.now()}, T.charId ? {char: T.charId} : {})).catch(() => {}); }
 
 // ---------- аркуш персонажа ----------

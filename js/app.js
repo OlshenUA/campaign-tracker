@@ -85,8 +85,7 @@ async function enterRoom(code, role, name, meta, charId){
   $('#povBtn').hidden = !isDM(); $('#povBtn').setAttribute('aria-pressed', 'false'); $('#roomBtn').textContent = code;
   setStatus(isDM() ? (store.kind === 'local' ? 'Локальний режим' : '') : '');
   MV.auto = true; renderHud(); mvResize(); refresh(); mvFit();
-  if (!isDM() && !T.charId) setTimeout(() => pickChar(true), 300);
-  if (!lsGet('help-seen')){ lsSet('help-seen', '1'); setTimeout(() => ACT.help(), 400); } }
+  if (!isDM() && !T.charId){ T.helpAfterPick = true; setTimeout(() => pickChar(true), 300); } else helpFirstTime(); }
 
 // ================= перемальовування =================
 function refresh(){
@@ -193,6 +192,7 @@ function bindUI(){
 }
 async function boot(){
   bindUI(); mvInit();
+  if (SHOT){ setupShot(SHOT); return; }
   try { await initStore(); }
   catch (e){ console.error(e); openStart('', 'Не вдалося підключитися до сховища: ' + (e.message || e)); return; }
   const code = normCode(location.hash.slice(1)), sess = lsJSON('session', null);
