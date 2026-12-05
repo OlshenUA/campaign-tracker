@@ -527,3 +527,14 @@ h3.lore-t .btn{margin-left:auto}
 /* важливість місця у списку видимості */
 .li .star{background:none;border:0;cursor:pointer;font-size:17px;line-height:1;color:#b8860b;padding:0 4px}
 .li .star.off{color:var(--ink2);opacity:.6}
+
+/* форми: прапорці й перемикачі не розтягуються; поле вибору в стовпчику .field не росте у висоту */
+.field input[type=checkbox],.field input[type=radio],.check input{width:auto;flex:none}
+.field input,.field select{flex:none}
+.check{align-items:center;line-height:1.3}
+.check input{margin-top:0}
+.field > .check{margin:0 0 4px}
+.toolrow > .check,.checks > .check{white-space:nowrap}
+.toolrow.share{gap:6px 18px}
+/* віконце місця: у гравця «Досьє» на всю ширину */
+.pop .popfoot > .btn:only-child{flex:1;justify-content:center;min-height:38px;font-size:15px}
