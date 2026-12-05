@@ -206,7 +206,7 @@ async function openDocViewer(id){
 // ---------- нотатки ----------
 ACT.newNote = d => d.about ? editNote(null, true, {loc: null, day: null, about: d.about}) : editNote(null, false, d.free ? {loc: null, day: null} : {loc: d.loc || T.sel || null});
 ACT.editNote = d => { const n = (d.priv ? T.mine : T.notes)[d.id]; if (n && !myNote(n)) return toast('Це нотатка іншого персонажа'); editNote(d.id, !!d.priv); };
-ACT.delNote = async d => { const n = (d.priv ? T.mine : T.notes)[d.id]; if (n && !myNote(n) && !isDM()) return toast('Це нотатка іншого персонажа'); if (!(await confirmDialog('Видалити нотатку?', 'Видалити', true))) return; const p = d.priv ? `mine/${store.uid}/${d.id}` : `notes/${d.id}`;
+ACT.delNote = async d => { const n = (d.priv ? T.mine : T.notes)[d.id]; if (n && !myNote(n) && !isDM()) return toast('Це нотатка іншого персонажа'); if (!(await confirmDialog(((d.priv ? T.mine : T.notes)[d.id] || {}).letter ? 'Видалити лист?' : 'Видалити нотатку?', 'Видалити', true))) return; const p = d.priv ? `mine/${store.uid}/${d.id}` : `notes/${d.id}`;
   try { await store.remove(roomPath(T.room, p)); } catch (e){ toast('Не вдалося видалити: ' + e.message); } };
 function editNote(id, priv, preset){
   const v = V(), src = priv ? T.mine : T.notes, old = id && src[id]; if (id && !old) return;
@@ -214,18 +214,16 @@ function editNote(id, priv, preset){
   const body = `<label class="field"><span>Нотатка</span><textarea id="nT" rows="6" placeholder="Підозри, плани, кого розпитати, що купити…">${esc(n.text)}</textarea></label>
     <label class="field"><span>Місце (необов'язково)</span><select id="nL">${locSelectOptions(v, '— без місця —', n.loc)}</select></label>
     <label class="check"><input type="checkbox" id="nDo" ${n.day != null ? 'checked' : ''}> Прив'язати до дати в грі</label><div class="field" id="nDayBox">${dateInput(v, 'nD', n.day ?? T.day)}</div>
-    <label class="check"><input type="checkbox" id="nP" ${priv ? 'checked' : ''}> Лише для мене (навіть майстер не побачить)</label>`;
+    ${shareRadios(old || priv ? shareOf(n, priv) : n.about ? 'me' : 'dm')}`;
   const ab = n.about && charOf(v, n.about), who = ab ? 'про ' + ab.name : old ? (charOf(v, old.char) || {}).name || old.author : authorName();
   openDialog({title: (old ? 'Нотатка' : 'Нова нотатка') + (who ? ' · ' + who : ''), body,
     buttons: [{label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: async dlg => {
       const text = val(dlg, '#nT').trim(); if (!text){ toast('Нотатка порожня'); return false; }
-      const toPriv = checked(dlg, '#nP'), nid = id || newId('m');
+      const share = ($('input[name=nShare]:checked', dlg.el) || {}).value || 'dm', nid = id || newId('m');
       const ch = old ? old.char : !isDM() ? T.charId : null, c = ch && charOf(v, ch);
       const rec = {uid: store.uid, author: c ? c.name : old ? old.author : authorName(), char: ch || null, about: n.about || null, text, loc: val(dlg, '#nL') || null, day: checked(dlg, '#nDo') ? readDateInput(v, 'nD', dlg.el) : null, created: (old && old.created) || Date.now(), updated: Date.now()};
       for (const k of ['loc', 'day', 'char', 'about']) if (rec[k] == null) delete rec[k];
-      const R = roomPath(T.room), up = {};
-      up[`${R}/${toPriv ? 'mine/' + store.uid : 'notes'}/${nid}`] = rec; if (old && priv !== toPriv) up[`${R}/${priv ? 'mine/' + store.uid : 'notes'}/${nid}`] = null;
-      try { await store.update(up); } catch (e){ toast('Не вдалося зберегти: ' + e.message); return false; } }}],
+      try { await saveShared(nid, old ? priv : null, share, rec); } catch (e){ toast('Не вдалося зберегти: ' + e.message); return false; } }}],
     onMount(dlg){ const s = () => { $('#nDayBox', dlg.el).hidden = !checked(dlg, '#nDo'); }; $('#nDo', dlg.el).addEventListener('change', s); s(); } }); }
 
 // ---------- календар ----------
@@ -372,8 +370,8 @@ ACT.help = () => alertDialog('Як користуватися', `
   <li>Клік по місцю на мапі — віконце з коротким описом і датами, «📜 Досьє» — усе про місце.</li>
   <li>Таймлайн ліворуч згори: перемикай дату (◀ ▶ — день, ⏮ ⏭ — подія) і дивись, де тоді був загін. Клавіші ← → (з Shift — до події).</li>
   <li>Під ним — персонажі. Клік — аркуш персонажа: його нотатки, а на своєму ще «Швидкі нотатки», які бачиш лише ти. Свого персонажа змінюєш кліком по імені вгорі.</li>
-  <li>«📖 Журнал» унизу: Хроніка (усе за сесіями чи днями), Знання від майстра, Роздатки. «Статус» праворуч — стосунки, проблеми, регіони й переваги загону. Газета виїжджає зі стрілки згори.</li>
-  <li>Нотатки може писати кожен, вони підписані персонажем. Нотатку бачать лише її автор і майстер, «лише для мене» — тільки автор. Роздатки, знання й статус окремого персонажа бачить лише він.</li>
+  <li>«📖 Журнал» унизу: Хроніка (усе за сесіями чи днями), Знання від майстра, Роздатки. «Статус» праворуч — стосунки, перешкоди, регіони й переваги загону. Новини виїжджають зі стрілки згори.</li>
+  <li>Нотатки може писати кожен, вони підписані персонажем. Хто бачить нотатку, вибирає автор: увесь загін, він і майстер або лише він. Роздатки, знання й статус окремого персонажа бачить лише він.</li>
   <li>Мапу тягни мишкою чи пальцем, масштаб — колесо або два пальці.</li></ul>
   ${isDM() ? `<h4 class="hint">Майстру</h4><ul class="md" style="padding-left:1.2em">
   <li>Око у віконці місця або вкладка «Видимість» — сховати від гравців чи показати. Приховане на твоїй мапі заштриховане фіолетовим. Клавіша H — сховати/показати вибране.</li>
@@ -381,5 +379,5 @@ ACT.help = () => alertDialog('Як користуватися', `
   <li>Записи журналу прив'язуються до місць, дат, сесій і персонажів. Поле «Таємне» гравці не бачать ніколи.</li>
   <li>Маршрут: вкладка «Загін» → «Маршрут на мапі», або «⚑ Загін тут» у віконці місця. Точка ставиться на дату з таймлайну.</li>
   <li>Мапа малюється в редакторі; «Оновити мапу» у вкладці «Кампанія» зберігає всі прив'язки.</li>
-  <li>Знання (вкладка журналу), випуски газети й статус загону додаєш кнопками «+» прямо у відповідних вікнах; зображення — файли з <code>assets/</code>.</li>
+  <li>Знання (вкладка журналу), випуски новин й статус загону додаєш кнопками «+» прямо у відповідних вікнах; зображення — файли з <code>assets/</code>.</li>
   <li>Усе зберігається само. Резервна копія — у вкладці «Кампанія».</li></ul>` : ''}`);

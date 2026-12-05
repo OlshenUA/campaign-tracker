@@ -20,6 +20,7 @@ function newCampaign(name){
     pick: {},           // що майстер вибирає кліком на мапі: ключ виду (pickKey) → true/false; типово — PICK_OFF
     locs: {},           // id місця → {title, text, secret}: опис місця поверх мапи
     pins: [],           // мітки трекера: {id, x, y, type, size, label, hidden}. «Мітки → редактор» робить їх штампами мапи з тим самим id
+    minor: {},          // id місця → true: неважливе (гравці його не вибирають, його немає в списках місць). Видно гравцям
     mapSrc: null,       // звідки мапа: {lib: id у бібліотеці редактора (localStorage того ж сайту), updated} — для «Оновити з редактора»
     calendar: cal,
     now: dateToDay(cal, 66, 0, 1),     // «сьогодні» в грі: 1 Лихоночі 66 ЕР
@@ -137,8 +138,9 @@ function elCenter(v, id){ const e = elById(v, id); if (!e) return null; const o 
   for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++){ const x = b[0] + (b[2] - b[0]) * i / 16, y = b[1] + (b[3] - b[1]) * j / 16; if (!inside(o, x, y)) continue; const d = depthIn(o, x, y); if (d > bd){ bd = d; best = [x, y]; } }
   return best; }
 // Список місць для вибору у формах: усе, що має назву або опис, плюс мітки.
+const isMinor = (v, id) => !!(v && v.minor && v.minor[id]);
 function locOptions(v, extraId){
-  const out = [], seen = new Set(); const add = id => { if (seen.has(id) || !elById(v, id)) return; seen.add(id); out.push({id, name: elName(v, id), kind: elKind(elById(v, id))}); };
+  const out = [], seen = new Set(); const add = id => { if (seen.has(id) || !elById(v, id) || (isMinor(v, id) && id !== extraId)) return; seen.add(id); out.push({id, name: elName(v, id), kind: elKind(elById(v, id))}); };
   for (const p of v.pins || []) add(p.id);
   const m = mapOf(v); for (const o of (m.stamps || []).concat(m.texts || [], m.shapes || [])) if (o.type !== 'compass' && elNamed(v, o.id)) add(o.id);
   for (const id in v.locs || {}) add(id);

@@ -129,6 +129,7 @@ function jwGroups(v){
   for (const n of allNotes()) if (!q || [n.text, n.author, (charOf(v, n.char) || {}).name, n.loc ? elName(v, n.loc) : ''].join(' ').toLowerCase().includes(q)) items.push({day: n.day ?? null, o: 2, c: n.created || 0, t: 'note', x: n});
   for (const d of v.docs || []) if (d.day != null && (!q || (d.title || '').toLowerCase().includes(q))) items.push({day: d.day, ses: d.session || null, o: 1, t: 'doc', x: d});
   for (const l of loreFor(v)) if ((l.day != null || l.session) && (!q || [l.title, l.section, l.text].join(' ').toLowerCase().includes(q))) items.push({day: l.day ?? null, ses: l.session || null, o: 1, t: 'lore', x: l});
+  for (const n of allLetters()) if (n.day != null && (!q || [n.to, n.text, n.author].join(' ').toLowerCase().includes(q))) items.push({day: n.day, o: 2, c: n.created || 0, t: 'letter', x: n});
   for (const n of v.news || []) if (n.day != null && (!q || [n.title, n.text].join(' ').toLowerCase().includes(q))) items.push({day: n.day, o: 1, t: 'news', x: n});
   const sesOfDay = new Map(); for (const en of (v.entries || []).slice().sort(byDay)) if (en.session && !sesOfDay.has(en.day)) sesOfDay.set(en.day, en.session);
   for (const it of items) if (it.t !== 'entry' && !it.ses) it.ses = it.day != null ? sesOfDay.get(it.day) || null : null;
@@ -151,8 +152,9 @@ function jwGroups(v){
 function jwItemHtml(v, it){
   if (it.t === 'entry') return entryHtml(v, it.x, {noSes: T.jw.mode === 'ses', later: true});
   if (it.t === 'note') return noteHtml(v, it.x);
+  if (it.t === 'letter') return letterHtml(v, it.x);
   if (it.t === 'lore'){ const l = it.x; return `<div class="jw-found ${l.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${l.day != null ? esc(fmtDay(v, l.day, true)) + ' · ' : ''}нові знання:</span> <button class="chip" data-act="loreOpen" data-id="${esc(l.id)}">📜 ${esc(l.title || 'Без назви')}</button>${(l.locs || []).map(x => locChip(v, x)).join('')}</div>`; }
-  if (it.t === 'news'){ const n = it.x; return `<div class="jw-found ${n.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${esc(fmtDay(v, n.day, true))} · вийшла газета:</span> <button class="chip" data-act="newsOpen" data-id="${esc(n.id)}">📰 ${esc(n.title || 'Газета')}</button></div>`; }
+  if (it.t === 'news'){ const n = it.x; return `<div class="jw-found ${n.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${esc(fmtDay(v, n.day, true))} · новини:</span> <button class="chip" data-act="newsOpen" data-id="${esc(n.id)}">📰 ${esc(n.title || 'Газета')}</button></div>`; }
   const d = it.x; return `<div class="jw-found ${d.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${esc(fmtDay(v, d.day, true))} · знайдено:</span> ${docChip(v, d.id)}${d.loc && elById(v, d.loc) ? ' ' + locChip(v, d.loc) : ''}</div>`; }
 const JW_TABS = [['chron', 'Хроніка'], ['lore', 'Знання'], ['docs', 'Роздатки']];
 function jwHead(tab, extra){ return `<div class="vhead jw-head"><div class="bigtabs" role="tablist" aria-label="Журнал">${JW_TABS.map(([k, t]) => `<button class="bigtab" role="tab" data-act="jwTab" data-t="${k}" aria-pressed="${tab === k}">${t}</button>`).join('')}</div><span class="spacer"></span>${extra || ''}<button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div>`; }

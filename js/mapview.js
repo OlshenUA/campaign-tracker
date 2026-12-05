@@ -60,6 +60,7 @@ function mvPaint(){
   const px = 1 / MV.s, v = V(), dmv = isDM() && !T.pov;
   try { drawDecor(g); } catch (e){ console.error(e); }
   if (dmv) mvHiddenMarks(g, px, v);
+  if (dmv && MV.mode === 'minor') mvMinorMarks(g, px, v);
   mvPins(g, px, v, dmv);
   mvTrack(g, px, v);
   if (MV.hover && MV.hover !== T.sel) mvOutline(g, px, MV.hover, false);
@@ -82,6 +83,25 @@ function mvHiddenMarks(g, px, v){
       if (e.t === 'text'){ g.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]); g.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]); }
       else { const r = (b[2] - b[0]) / 2; g.beginPath(); g.arc(e.o.x, e.o.y, r, 0, Math.PI * 2); g.fill(); g.stroke(); }
       g.setLineDash([]); } }
+  g.restore(); }
+// ---------- важливі / неважливі місця (режим майстра) ----------
+// Місця, які гравець узагалі міг би вибрати: мітки, штампи (крім рози вітрів), написи, поселення, назване чи описане.
+function placeIds(v){ const m = mapOf(v), refs = refIds(v), out = [];
+  for (const p of v.pins || []) out.push(p.id);
+  for (const s of m.stamps || []) if (s.type !== 'compass') out.push(s.id);
+  for (const t of m.texts || []) out.push(t.id);
+  for (const s of m.shapes || []) if (s.kind !== 'region' && (s.label || hasLocInfo(v, s.id) || refs.has(s.id) || ['vill', 'town', 'fort'].includes(s.kind))) out.push(s.id);
+  return out; }
+function setMinor(id, on){ const C = T.C; if (!C.minor) C.minor = {}; if (on) C.minor[id] = true; else delete C.minor[id]; }
+function minorStats(){ const ids = placeIds(T.C); return {all: ids.length, imp: ids.filter(id => !isMinor(T.C, id)).length}; }
+function mvMinorMarks(g, px, v){ g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
+  for (const id of placeIds(v)){ const e = elById(v, id); if (!e) continue; const minor = isMinor(v, id), col = minor ? 'rgba(90,80,70,.75)' : '#b8860b';
+    if (e.t === 'shape'){ const pts = shapePts(e.o), closed = e.o.shape !== 'line'; if (!pts || pts.length < 2) continue; const path = pathOf(pts, closed);
+      if (minor && closed){ g.fillStyle = 'rgba(120,110,100,.28)'; g.fill(path); }
+      g.setLineDash(minor ? [4 * px, 4 * px] : []); g.strokeStyle = col; g.lineWidth = (minor ? 1.5 : 2.6) * px; g.stroke(path); g.setLineDash([]); }
+    else { const b = elBox(v, id), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, r = Math.max(10 * px, (b[2] - b[0]) / 2);
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); if (minor){ g.fillStyle = 'rgba(120,110,100,.45)'; g.fill(); }
+      g.setLineDash(minor ? [4 * px, 3 * px] : []); g.strokeStyle = col; g.lineWidth = (minor ? 1.5 : 2.6) * px; g.stroke(); g.setLineDash([]); } }
   g.restore(); }
 function mvPins(g, px, v, dmv){
   for (const p of v.pins || []){ const hid = dmv && p.hidden; const st = pinStamp(p); if (hid) g.globalAlpha = .45;
@@ -122,16 +142,17 @@ function refIds(v){ const s = new Set(); for (const e of v.entries || []) for (c
 function mvHit(x, y){
   const v = V(), px = 1 / MV.s, dmv = isDM() && !T.pov; let refs = null; const rich = id => hasLocInfo(v, id) || (refs || (refs = refIds(v))).has(id);
   const off = (t, o) => dmv && !o.label && !rich(o.id) && !canPick(T.C, pickKey({t, o}));   // вид вимкнено в «Що вибирається кліком»
-  const pins = v.pins || []; for (let i = pins.length - 1; i >= 0; i--){ const p = pins[i]; if (Math.hypot(x - p.x, y - p.y) <= Math.max((p.size || 30) * .55, 12 * px)) return p.id; }
-  const st = data.stamps || []; for (let i = st.length - 1; i >= 0; i--){ const s = st[i]; if (s.type === 'compass' || off('stamp', s)) continue; if (Math.hypot(x - s.x, y - s.y) <= Math.max(s.size * .5, 10 * px)) return s.id; }
-  const tx = data.texts || []; for (let i = tx.length - 1; i >= 0; i--){ const t = tx[i]; if (off('text', t)) continue; if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) return t.id; }
+  const mn = id => !dmv && isMinor(v, id);   // неважливе гравцям не вибирається
+  const pins = v.pins || []; for (let i = pins.length - 1; i >= 0; i--){ const p = pins[i]; if (mn(p.id)) continue; if (Math.hypot(x - p.x, y - p.y) <= Math.max((p.size || 30) * .55, 12 * px)) return p.id; }
+  const st = data.stamps || []; for (let i = st.length - 1; i >= 0; i--){ const s = st[i]; if (s.type === 'compass' || off('stamp', s) || mn(s.id)) continue; if (Math.hypot(x - s.x, y - s.y) <= Math.max(s.size * .5, 10 * px)) return s.id; }
+  const tx = data.texts || []; for (let i = tx.length - 1; i >= 0; i--){ const t = tx[i]; if (off('text', t) || mn(t.id)) continue; if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) return t.id; }
   let best = null, bd = Infinity;
-  for (const s of data.shapes){ if (s.shape !== 'line' || !s.pts || s.pts.length < 2) continue; if (!dmv && !s.label && !rich(s.id)) continue; if (off('shape', s)) continue;
+  for (const s of data.shapes){ if (s.shape !== 'line' || !s.pts || s.pts.length < 2) continue; if (!dmv && !s.label && !rich(s.id)) continue; if (off('shape', s) || mn(s.id)) continue;
     const tol = Math.max(7 * px, (s.width || 3) / 2 + 3 * px); const d = polyEdgeDist(x, y, s.pts, false); if (d <= tol && d < bd){ bd = d; best = s.id; } }
   if (best) return best;
   let ba = Infinity;
   for (const s of data.shapes){ if (s.shape === 'line' || s.kind === 'region') continue;
-    const named = !!s.label || rich(s.id); if (!dmv && !named && !['vill', 'town', 'fort'].includes(s.kind)) continue; if (off('shape', s)) continue;
+    const named = !!s.label || rich(s.id); if (!dmv && !named && !['vill', 'town', 'fort'].includes(s.kind)) continue; if (off('shape', s) || mn(s.id)) continue;
     if (!inside(s, x, y)) continue; const a = s.shape === 'ellipse' ? Math.PI * s.rx * s.ry : polyArea(s.pts); if (a < ba){ ba = a; best = s.id; } }
   return best; }
 // Точка маршруту «прилипає» лише до справжніх місць, а не до безіменного лісу чи снігу.
@@ -170,6 +191,7 @@ function mvClick(sx, sy, pt){
   if (!MV.hasMap) return; const [x, y] = mvToWorld(sx, sy);
   if (MV.mode === 'route' && isDM()){ if (pt){ editTrackPoint(pt.id); return; } const hit = mvSnapPlace(x, y); const c = hit ? elCenter(V(), hit) : [x, y]; addTrackPoint(c, hit); return; }
   if (MV.mode === 'pin' && isDM()){ addPinAt(x, y); return; }
+  if (MV.mode === 'minor' && isDM()){ const id = mvHit(x, y); if (id){ setMinor(id, !isMinor(T.C, id)); changed(); setMode('minor'); } return; }
   const hit = mvHit(x, y); if (hit && T.view && T.view.t === 'dossier'){ openView({t: 'dossier', id: hit, back: T.view.back}); return; }   // досьє відкрите — показати досьє клікнутого місця
   selectLoc(hit); }
 
@@ -177,7 +199,8 @@ function mvClick(sx, sy, pt){
 function setMode(m){ MV.mode = m || 'view'; if (MV.mode !== 'view' && T.pov) setPov(false); const chip = $('#modeChip');
   if (MV.mode === 'view'){ chip.hidden = true; MV.cv.classList.remove('cross'); }
   else { const party = partyOf(T.C, T.party) || T.C.parties[0];
-    chip.innerHTML = MV.mode === 'route' ? `<span>Маршрут «${esc(party ? party.name : '')}» на ${esc(fmtDay(T.C, T.day, true))}: клік — нова точка, перетягни — зсунути, клік по точці — змінити</span><button class="btn primary small" data-act="setMode">Готово</button>`
+    chip.innerHTML = MV.mode === 'minor' ? `<span>Важливі місця: клік по місцю — перемкнути. Сірі — неважливі (гравці їх не вибирають і не бачать у списках), золоті — важливі. Важливих: ${minorStats().imp} з ${minorStats().all}</span><button class="btn solid small" data-act="minorAll" data-m="1" title="Позначити неважливими всі місця, крім тих, де вже є опис, записи чи нотатки">Решту — неважливими</button><button class="btn solid small" data-act="minorAll" data-m="">Усі важливі</button><button class="btn primary small" data-act="setMode">Готово</button>`
+      : MV.mode === 'route' ? `<span>Маршрут «${esc(party ? party.name : '')}» на ${esc(fmtDay(T.C, T.day, true))}: клік — нова точка, перетягни — зсунути, клік по точці — змінити</span><button class="btn primary small" data-act="setMode">Готово</button>`
       : `<span>Клікни на мапі, де поставити мітку</span><button class="btn solid small" data-act="setMode">Скасувати</button>`;
     chip.hidden = false; MV.cv.classList.add('cross'); }
   mvDraw(); }

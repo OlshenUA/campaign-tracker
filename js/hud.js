@@ -67,6 +67,9 @@ function charSheetHtml(id){
   if (me) ch += chapter('quick', 'Швидкі нотатки', `<textarea id="quickT" class="quick" rows="8" placeholder="Що завгодно: імена, підозри, борги, список покупок…">${esc(quickText(id))}</textarea><p class="muted qs" id="quickS">Зберігається само. Бачиш лише ти, на цьому пристрої.</p>`);
   if (full) ch += chapter('notes', 'Нотатки', ns.map(n => noteHtml(v, n, {noAuthor: true})).join('') || `<p class="muted">${me ? 'Ще немає. Нотатку можна прив\'язати до місця чи дати — або ні.' : 'Цей персонаж ще нічого не записав.'}</p>`,
     {tools: me ? ' <button class="btn solid small" data-act="newNote" data-free="1">+ Нотатка</button>' : ''});
+  const ls = allLetters().filter(n => n.char === id);
+  if (full && (me || ls.length)) ch += chapter('letters', 'Листи', ls.map(n => letterHtml(v, n)).join('') || '<p class="muted">Листи, які пише персонаж: кому, коли написано, коли надіслано.</p>',
+    {tools: me ? ' <button class="btn solid small" data-act="newLetter">+ Лист</button>' : ''});
   if (!me) ch += chapter('about', 'Мої нотатки про ' + c.name, mineAbout.map(n => noteHtml(v, n, {noAbout: true})).join('') || '<p class="muted">Бачиш лише ти: що думаєш про цього персонажа, що він казав, у чому підозрюєш.</p>',
     {tools: ` <button class="btn solid small" data-act="newNote" data-about="${esc(id)}">+ Нотатка</button>`});
   if (full && es.length) ch += chapter('log', 'Журнал', es.map(en => entryHtml(v, en, {later: true})).join(''), {sub: 'лише з ' + (me ? 'тобою' : 'цим персонажем') + ', не з усім загоном'});
@@ -82,6 +85,35 @@ function charSheetHtml(id){
       ${c.img ? `<img class="portrait" src="${esc(srcUrl(c.img))}" alt="${esc(c.name)}" data-act="imgOpen" data-src="${esc(c.img)}" data-title="${esc(c.name)}" title="Клік — збільшити" style="border-color:${esc(c.color || '#8a6a3a')}">` : ''}
       <h1>${esc(c.name)}</h1>${charDesc(c).trim() ? `<div class="lead md">${md(charDesc(c))}</div>` : ''}${canEditDesc(id) ? `<button class="btn solid small" data-act="editDesc" data-id="${esc(id)}">✎ Короткий опис</button>` : ''}<div class="orn">❦</div></header>
     ${ch}</article></div>`; }
+// ---------- листи персонажа: нотатка {letter: true, to, day /* написано */, sent /* надіслано */, text, share} ----------
+function allLetters(){ const out = [];
+  for (const [src, priv] of [[T.notes, false], [T.mine, true]]) for (const id in src || {}){ const n = src[id]; if (n && n.letter && seeNote(n)) out.push(Object.assign({id, private: priv}, n)); }
+  return out.sort((a, b) => ((a.day ?? 1e12) - (b.day ?? 1e12)) || (a.created || 0) - (b.created || 0)); }
+function letterHtml(v, n){ const mine = myNote(n), canDel = mine || isDM();
+  const dates = [n.day != null ? 'написано ' + fmtDay(v, n.day, true) : '', n.sent != null ? 'надіслано ' + fmtDay(v, n.sent, true) : 'не надіслано'].filter(Boolean).join(' · ');
+  return `<article class="letter ${n.private ? 'private' : ''}"><div class="emeta"><b>✉ ${n.to ? 'Кому: ' + esc(n.to) : 'Без адресата'}</b> · <span>${esc(dates)}</span>${n.private ? ' · <span class="badge">лише для мене</span>' : n.share === 'party' ? ' · <span class="badge">бачить загін</span>' : ''}
+    <span class="etools">${mine ? `<button class="btn small" data-act="editLetter" data-id="${esc(n.id)}" data-priv="${n.private ? 1 : ''}" title="Змінити">✎</button>` : ''}${canDel ? `<button class="btn small" data-act="delNote" data-id="${esc(n.id)}" data-priv="${n.private ? 1 : ''}" title="Видалити">🗑</button>` : ''}</span></div>
+    <div class="md">${md(n.text || '')}</div></article>`; }
+ACT.newLetter = () => editLetter(null, false);
+ACT.editLetter = d => { const n = (d.priv ? T.mine : T.notes)[d.id]; if (n && !myNote(n)) return toast('Це лист іншого персонажа'); editLetter(d.id, !!d.priv); };
+function editLetter(id, priv){
+  const v = V(), old = id && (priv ? T.mine : T.notes)[id]; if (id && !old) return;
+  const n = old ? Object.assign({}, old) : {to: '', text: '', day: T.day, sent: null};
+  openDialog({title: old ? 'Лист' : 'Новий лист', wide: true,
+    body: `<label class="field"><span>Кому</span><input type="text" id="lTo" value="${esc(n.to || '')}" placeholder="Напр.: Барон Вальд, замок Гнилий Брід"></label>
+      <label class="field"><span>Текст листа</span><textarea id="lX" rows="9" placeholder="Шановний…">${esc(n.text || '')}</textarea></label>
+      <div class="row"><div class="field"><label class="check" style="margin:0 0 4px"><input type="checkbox" id="lDo" ${n.day != null ? 'checked' : ''}> Коли написано (дата в грі)</label><div id="lDayBox">${dateInput(v, 'lD', n.day ?? T.day)}</div></div>
+        <div class="field"><label class="check" style="margin:0 0 4px"><input type="checkbox" id="lSo" ${n.sent != null ? 'checked' : ''}> Надіслано</label><div id="lSentBox">${dateInput(v, 'lS', n.sent ?? n.day ?? T.day)}</div></div></div>
+      ${shareRadios(old ? shareOf(n, priv) : 'dm')}`,
+    buttons: [{label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: async dlg => {
+      const text = val(dlg, '#lX').trim(); if (!text){ toast('Лист порожній'); return false; }
+      const ch = old ? old.char : !isDM() ? T.charId : null, c = ch && charOf(v, ch), share = ($('input[name=nShare]:checked', dlg.el) || {}).value || 'dm';
+      const rec = {uid: store.uid, letter: true, author: c ? c.name : old ? old.author : authorName(), char: ch || null, to: val(dlg, '#lTo').trim(), text,
+        day: checked(dlg, '#lDo') ? readDateInput(v, 'lD', dlg.el) : null, sent: checked(dlg, '#lSo') ? readDateInput(v, 'lS', dlg.el) : null, created: (old && old.created) || Date.now(), updated: Date.now()};
+      for (const k of ['char', 'day', 'sent']) if (rec[k] == null) delete rec[k]; if (!rec.to) delete rec.to;
+      try { await saveShared(id || newId('l'), old ? priv : null, share, rec); } catch (e){ toast('Не вдалося зберегти: ' + e.message); return false; } }}],
+    onMount(dlg){ const s = () => { $('#lDayBox', dlg.el).hidden = !checked(dlg, '#lDo'); $('#lSentBox', dlg.el).hidden = !checked(dlg, '#lSo'); };
+      $('#lDo', dlg.el).addEventListener('change', s); $('#lSo', dlg.el).addEventListener('change', s); s(); } }); }
 let quickTimer = null;
 function mountCharSheet(el){ const t = $('#quickT', el); if (!t) return; const id = T.view.id;
   t.addEventListener('input', () => { T.quick[id] = t.value; $('#quickS', el).textContent = 'Зберігаю…'; clearTimeout(quickTimer); quickTimer = setTimeout(() => saveQuick(id), 700); });
@@ -117,9 +149,9 @@ function renderNews(){
       <div class="news-t"><b>${esc(n.title || 'Газета')}</b><small>${n.day != null ? esc(fmtDay(v, n.day)) : ''}${n.hidden && dmv ? ' · <span class="sec">гравці ще не бачать</span>' : ''}</small></div>
       <button class="btn small" data-act="newsStep" data-k="-1" ${i <= 0 ? 'disabled' : ''} title="Новіший випуск">▶</button>${dmv ? `<button class="btn small" data-act="editNews" data-id="${esc(n.id)}" title="Змінити випуск">✎</button>` : ''}</div>
     ${n.src ? `<img class="news-img" src="${esc(srcUrl(n.src))}" alt="${esc(n.title || '')}">` : ''}
-    ${n.text ? `<div class="md">${md(n.text)}</div>` : ''}` : '<p class="muted">Газет ще немає. Майстер: «+ Випуск».</p>'}
+    ${n.text ? `<div class="md">${md(n.text)}</div>` : ''}` : '<p class="muted">Новин ще немає. Майстер: «+ Випуск».</p>'}
     <div class="news-foot">${ns.length > 1 ? `<span class="muted">випуск ${ns.length - i} з ${ns.length}</span>` : ''}<span class="spacer"></span>${dmv ? '<button class="btn solid small" data-act="newNews">+ Випуск</button>' : ''}</div></div>
-    <button class="news-tab ${fresh ? 'fresh' : ''}" data-act="newsToggle" aria-expanded="${!!T.news.open}" title="${T.news.open ? 'Сховати газету' : 'Газета'}">📰 <span>Газета</span> ${T.news.open ? '▴' : '▾'}</button>`; }
+    <button class="news-tab ${fresh ? 'fresh' : ''}" data-act="newsToggle" aria-expanded="${!!T.news.open}" title="${T.news.open ? 'Сховати новини' : 'Новини'}">📰 <span>Новини</span> ${T.news.open ? '▴' : '▾'}</button>`; }
 ACT.newsToggle = () => { T.news.open = !T.news.open; if (T.news.open){ const ns = newsList(V()); if (ns[0]) lsSet('news-seen:' + T.room, ns[0].id); } renderNews(); };
 ACT.newsStep = d => { const ns = newsList(V()), j = ns.findIndex(x => x.id === T.news.at) + (+d.k); if (ns[j]){ T.news.at = ns[j].id; renderNews(); } };
 ACT.newsOpen = d => { T.news.at = d.id; if (!T.news.open) ACT.newsToggle(); else renderNews(); };
@@ -148,7 +180,7 @@ function editNews(id){
 // ---------- статус загону ----------
 const STATUS_KINDS = {
   relation: {name: 'Стосунки', one: 'Стосунки', hint: 'Як до загону чи окремих персонажів ставляться фракції й люди з них', ph: 'Напр.: Гільдія Мідного Ключа'},
-  problem: {name: 'Проблеми', one: 'Проблема', hint: 'Глобальні клопоти загону', ph: 'Напр.: Борг перед лихварем Ортом'},
+  problem: {name: 'Перешкоди', one: 'Перешкода', hint: 'Що стоїть на заваді загону', ph: 'Напр.: Борг перед лихварем Ортом'},
   region: {name: 'Регіони', one: 'Регіон', hint: 'Що діється в краях: «У розшуку», «Бандитизм на дорогах»…', ph: 'Напр.: У розшуку'},
   perk: {name: 'Переваги', one: 'Перевага', hint: 'Непрямі ресурси загону: маєтки, зв\'язки, привілеї', ph: 'Напр.: Маєток «Блакитний Мак»'},
 };

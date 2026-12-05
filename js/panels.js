@@ -50,13 +50,22 @@ function entryHtml(v, en, o){ o = o || {}; const ses = sessionOf(v, en.session),
 function noteAuthor(v, n){ const c = n.char && charOf(v, n.char); return c ? `<button class="nauthor" data-act="charSheet" data-id="${esc(c.id)}" title="Аркуш персонажа">${charFace(c, 'xs')}<b>${esc(c.name)}</b></button>` : `<b>${esc(n.author || 'Гравець')}</b>`; }
 function noteHtml(v, n, o){ o = o || {}; const mine = myNote(n), canDel = mine || isDM();
   const meta = [o.noAuthor ? '' : noteAuthor(v, n), n.day != null ? `<button class="link" data-act="goDay" data-day="${n.day}">${esc(fmtDay(v, n.day, true))}</button>` : '', `<span title="Коли написано">${esc(fmtReal(n.updated || n.created))}</span>`, n.about && !o.noAbout && charOf(v, n.about) ? 'про ' + esc(charOf(v, n.about).name) : ''].filter(Boolean).join(' · ');
-  return `<div class="note ${mine ? 'mine' : ''} ${n.private ? 'private' : ''}"><div class="emeta">${meta}${n.private ? ' · <span class="badge">лише для мене</span>' : ''}
+  return `<div class="note ${mine ? 'mine' : ''} ${n.private ? 'private' : ''}"><div class="emeta">${meta}${n.private ? ' · <span class="badge">лише для мене</span>' : n.share === 'party' ? ' · <span class="badge">бачить загін</span>' : ''}
     <span class="etools">${mine ? `<button class="btn small" data-act="editNote" data-id="${n.id}" data-priv="${n.private ? 1 : ''}" title="Змінити">✎</button>` : ''}${canDel ? `<button class="btn small" data-act="delNote" data-id="${n.id}" data-priv="${n.private ? 1 : ''}" title="Видалити">🗑</button>` : ''}</span></div>
     ${n.loc && !o.noLoc ? `<div class="chips">${locChip(v, n.loc)}</div>` : ''}<div class="md">${md(n.text)}</div></div>`; }
 // Чия нотатка: цього пристрою, або того самого персонажа (з іншого пристрою). Чужі гравцям не показуються і не редагуються.
 const myNote = n => n.uid === store.uid && (isDM() || !n.char || !T.charId || n.char === T.charId);
-const seeNote = n => isDM() || (n.char ? n.char === T.charId : n.uid === store.uid);
-function allNotes(){ const out = []; for (const id in T.notes || {}){ const n = T.notes[id]; if (n && typeof n === 'object' && !n.desc && seeNote(n)) out.push(Object.assign({id}, n)); } for (const id in T.mine || {}){ const n = T.mine[id]; if (n && typeof n === 'object' && !n.quick && seeNote(n)) out.push(Object.assign({id, private: true}, n)); } return out; }
+const seeNote = n => isDM() || n.share === 'party' || (n.char ? n.char === T.charId : n.uid === store.uid);
+// Хто бачить: 'party' — увесь загін; 'dm' — автор і майстер (notes/); 'me' — лише автор (mine/<uid>, майстер теж не бачить).
+const SHARE = [['party', 'Увесь загін'], ['dm', 'Я і майстер'], ['me', 'Лише я']];
+const shareOf = (n, priv) => priv ? 'me' : n && n.share === 'party' ? 'party' : 'dm';
+const shareRadios = cur => `<div class="field"><span>Хто бачить</span><div class="toolrow share">${SHARE.map(([k, t]) => `<label class="check" style="margin:0"><input type="radio" name="nShare" value="${k}" ${k === cur ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div></div>`;
+// Записати нотатку/лист туди, де її бачать ті, кого вибрано (переносить між notes/ і mine/).
+async function saveShared(id, wasPriv, share, rec){ const R = roomPath(T.room), up = {}, toPriv = share === 'me';
+  if (share === 'party') rec.share = 'party'; else delete rec.share;
+  up[`${R}/${toPriv ? 'mine/' + store.uid : 'notes'}/${id}`] = rec; if (wasPriv !== null && wasPriv !== toPriv) up[`${R}/${wasPriv ? 'mine/' + store.uid : 'notes'}/${id}`] = null;
+  await store.update(up); }
+function allNotes(){ const out = []; for (const id in T.notes || {}){ const n = T.notes[id]; if (n && typeof n === 'object' && !n.desc && !n.letter && seeNote(n)) out.push(Object.assign({id}, n)); } for (const id in T.mine || {}){ const n = T.mine[id]; if (n && typeof n === 'object' && !n.quick && !n.letter && seeNote(n)) out.push(Object.assign({id, private: true}, n)); } return out; }
 
 // ---------- віконце місця ----------
 function locCard(id){
@@ -124,7 +133,7 @@ function tabNotes(){
   const v = V(); const opts = [['all', 'Усі нотатки'], ['mine', 'Мої'], ['private', 'Лише для мене']]; if (T.sel) opts.push(['here', 'Про «' + elName(v, T.sel) + '»']);
   if (T.nf === 'here' && !T.sel) T.nf = 'all';
   let h = `<div class="toolrow"><button class="btn primary small" data-act="newNote">+ Нотатка</button><select id="nf">${opts.map(([k, t]) => `<option value="${k}" ${T.nf === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
-    <p class="hint">Нотатку гравця бачать він сам і майстер; «лише для мене» — тільки автор.${isDM() ? '' : ' Підписано як: <b>' + esc(authorName()) + '</b>.'}</p>`;
+    <p class="hint">Хто бачить нотатку, гравець вибирає сам: увесь загін, він і майстер (типово) або лише він.${isDM() ? '' : ' Підписано як: <b>' + esc(authorName()) + '</b>.'}</p>`;
   let ns = allNotes(); if (T.nf === 'mine') ns = ns.filter(n => n.uid === store.uid); if (T.nf === 'private') ns = ns.filter(n => n.private); if (T.nf === 'here') ns = ns.filter(n => n.loc === T.sel);
   ns.sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0));
   return h + (ns.map(n => noteHtml(v, n)).join('') || '<p class="hint">Нотаток ще немає.</p>'); }
@@ -162,6 +171,7 @@ function tabVis(){
   if (!T.C.map && !T.C.pins.length) return '<p class="hint">Спершу завантаж мапу (вкладка «Кампанія»).</p>';
   return `<p class="hint">Приховане гравці не бачать ні на мапі, ні в списках. На твоїй мапі воно заштриховане фіолетовим. Швидко: віконце місця → око.</p>
     <div class="toolrow"><input type="search" id="vq" placeholder="Знайти місце…" value="${esc(T.vf.q)}"><label class="check" style="margin:0"><input type="checkbox" id="vnamed" ${T.vf.named ? 'checked' : ''}> лише з назвою</label></div>
+    <div class="toolrow"><button class="btn ${MV.mode === 'minor' ? 'primary' : 'solid'} small" data-act="minorMode">★ Важливі місця на мапі</button><span class="hint" style="margin:0">☆ у списку — неважливе: гравці його не вибирають і не бачать у списках</span></div>
     <div class="toolrow"><button class="btn solid small" data-act="visAll" data-h="">Показати все</button><button class="btn solid small" data-act="visAll" data-h="1" title="Сховати все, крім суші, озер, річок і природи">Сховати все, крім природи</button></div>
     <div id="vlist">${visList()}</div>`; }
 function mountVis(b){ const up = () => { $('#vlist', b).innerHTML = visList(); };
@@ -175,9 +185,17 @@ function visList(){
     const nh = all.filter(x => elHidden(C, x.id)).length; const open = T.vf.open[g] ?? (openDef || !!q);
     rows.sort((a, b) => (b.named - a.named) || collator.compare(a.name, b.name));
     h += `<details data-g="${g}" ${open ? 'open' : ''}><summary class="sesshead" style="cursor:pointer"><b style="font-size:16px">${esc(title)}</b><small>${all.length}${nh ? ` · <span class="sec">приховано ${nh}</span>` : ''}</small></summary>
-      <div class="toolrow"><button class="btn small solid" data-act="visGroup" data-g="${g}" data-h="1">Сховати всі</button><button class="btn small solid" data-act="visGroup" data-g="${g}" data-h="">Показати всі</button></div>
-      <div class="list">${rows.slice(0, 400).map(x => { const hid = elHidden(C, x.id); return `<div class="li ${hid ? 'hid' : ''}"><button class="eye ${hid ? 'off' : ''}" data-act="toggleHidden" data-id="${x.id}" title="${hid ? 'Показати гравцям' : 'Приховати від гравців'}">${hid ? EYE_OFF : EYE_ON}</button><button class="grow link" style="text-decoration:none" data-act="loc" data-id="${x.id}">${esc(x.name)}${x.named ? '' : ' <span class="muted">· без назви</span>'}</button></div>`; }).join('')}${rows.length > 400 ? `<p class="hint">…ще ${rows.length - 400}, уточни пошук</p>` : ''}${!rows.length ? '<p class="hint">Нічого.</p>' : ''}</div></details>`; }
+      <div class="toolrow"><button class="btn small solid" data-act="visGroup" data-g="${g}" data-h="1">Сховати всі</button><button class="btn small solid" data-act="visGroup" data-g="${g}" data-h="">Показати всі</button><button class="btn small solid" data-act="minorGroup" data-g="${g}" data-m="1">☆ Усі неважливі</button><button class="btn small solid" data-act="minorGroup" data-g="${g}" data-m="">★ Усі важливі</button></div>
+      <div class="list">${rows.slice(0, 400).map(x => { const hid = elHidden(C, x.id); return `<div class="li ${hid ? 'hid' : ''}"><button class="eye ${hid ? 'off' : ''}" data-act="toggleHidden" data-id="${x.id}" title="${hid ? 'Показати гравцям' : 'Приховати від гравців'}">${hid ? EYE_OFF : EYE_ON}</button><button class="star ${isMinor(C, x.id) ? 'off' : ''}" data-act="toggleMinor" data-id="${x.id}" title="${isMinor(C, x.id) ? 'Неважливе — зробити важливим' : 'Важливе — зробити неважливим'}">${isMinor(C, x.id) ? '☆' : '★'}</button><button class="grow link" style="text-decoration:none" data-act="loc" data-id="${x.id}">${esc(x.name)}${x.named ? '' : ' <span class="muted">· без назви</span>'}</button></div>`; }).join('')}${rows.length > 400 ? `<p class="hint">…ще ${rows.length - 400}, уточни пошук</p>` : ''}${!rows.length ? '<p class="hint">Нічого.</p>' : ''}</div></details>`; }
   return h || '<p class="hint">На мапі немає елементів.</p>'; }
+ACT.minorMode = () => { if (!T.C.map) return toast('Спершу завантаж мапу'); setMode(MV.mode === 'minor' ? 'view' : 'minor'); renderTab(); };
+ACT.minorAll = async d => { const C = T.C, ids = placeIds(C), refs = refIds(C);
+  if (d.m){ const keep = ids.filter(id => hasLocInfo(C, id) || refs.has(id)); if (!(await confirmDialog(`Позначити неважливими ${plural(ids.length - keep.length, 'місце', 'місця', 'місць')}? Важливими лишаться ${keep.length} — ті, де вже є опис, записи, роздатки чи маршрут. Потім клікай по потрібних, щоб зробити їх важливими.`, 'Позначити'))) return;
+    for (const id of ids) setMinor(id, !keep.includes(id)); }
+  else for (const id of ids) setMinor(id, false);
+  changed(); setMode('minor'); };
+ACT.toggleMinor = d => { setMinor(d.id, !isMinor(T.C, d.id)); changed(); };
+ACT.minorGroup = d => { const grp = VIS_GROUPS.find(x => x[0] === d.g); if (!grp) return; for (const e of visItems()) if (grp[2](e)) setMinor(e.o.id, !!d.m); changed(); };
 ACT.toggleHidden = d => { setElHidden(T.C, d.id, !elHidden(T.C, d.id)); changed(); };
 ACT.visGroup = d => { const grp = VIS_GROUPS.find(x => x[0] === d.g); if (!grp) return; for (const e of visItems()) if (grp[2](e)) setElHidden(T.C, e.o.id, !!d.h); changed(); };
 ACT.visAll = async d => { const keep = new Set(['land', 'lake', 'river', 'forest', 'mountain', 'terrain', 'marsh']);
@@ -198,7 +216,7 @@ function tabCamp(){
     <h2>Мапа</h2>
     ${m ? `<p class="hint" style="color:var(--text)">${esc(m.name || 'Без назви')} · ${m.W}×${m.H} · ${m.shapes.length} фігур, ${(m.stamps || []).length} штампів</p>` : '<p class="hint">Мапу ще не завантажено.</p>'}
     ${(() => { const e = m && editorMapNow(C); return e ? `<p class="hint">З редактора: «${esc(e.name || 'Без назви')}»${e.newer ? ' — <b style="color:var(--accent)">у редакторі є новіша версія</b>' : ', без змін'}</p>` : ''; })()}
-    <div class="toolrow">${m && editorMapNow(C) ? `<button class="btn ${editorMapNow(C).newer ? 'primary' : 'solid'} small" data-act="mapFromEditor" title="Взяти свіжу версію цієї мапи з редактора">⟳ Оновити з редактора</button>` : ''}<button class="btn ${m ? 'solid' : 'primary'} small" data-act="importMap">${m ? 'Інша мапа…' : 'Завантажити мапу'}</button><button class="btn solid small" data-act="addPin">+ Мітка на мапі</button>${m && C.pins.length ? `<button class="btn solid small" data-act="pinsToEditor" title="Мітки трекера стануть значками на мапі в редакторі; усі зв'язки збережуться">Мітки → редактор (${C.pins.length})</button>` : ''}<a class="btn solid small" href="${esc(TRACKER_CONFIG.editorUrl)}" target="_blank" rel="noopener">Відкрити редактор ↗</a></div>
+    <div class="toolrow">${m && editorMapNow(C) ? `<button class="btn ${editorMapNow(C).newer ? 'primary' : 'solid'} small" data-act="mapFromEditor" title="Взяти свіжу версію цієї мапи з редактора">⟳ Оновити з редактора</button>` : ''}<button class="btn ${m ? 'solid' : 'primary'} small" data-act="importMap">${m ? 'Інша мапа…' : 'Завантажити мапу'}</button><button class="btn solid small" data-act="addPin">+ Мітка на мапі</button><button class="btn ${MV.mode === 'minor' ? 'primary' : 'solid'} small" data-act="minorMode" title="Позначити, які місця важливі: неважливі гравці не вибирають і не бачать у списках">★ Важливі місця</button>${m && C.pins.length ? `<button class="btn solid small" data-act="pinsToEditor" title="Мітки трекера стануть значками на мапі в редакторі; усі зв'язки збережуться">Мітки → редактор (${C.pins.length})</button>` : ''}<a class="btn solid small" href="${esc(TRACKER_CONFIG.editorUrl)}" target="_blank" rel="noopener">Відкрити редактор ↗</a></div>
     ${m ? pickHtml(C) : ''}
     <h2>Сесії <button class="btn solid small" data-act="newSession">+ Сесія</button></h2>
     ${(C.sessions || []).length ? '<div class="list">' + C.sessions.slice().sort((a, b) => b.n - a.n).map(s => `<div class="li"><b>№${esc(s.n)}</b><span class="grow">${esc(s.title || '')}</span><span class="sub">${esc(fmtRealDate(s.real))}</span><button class="btn small" data-act="editSession" data-id="${s.id}">✎</button></div>`).join('') + '</div>' : '<p class="hint">Сесій ще немає.</p>'}
