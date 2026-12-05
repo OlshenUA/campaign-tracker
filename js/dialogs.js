@@ -204,14 +204,14 @@ async function openDocViewer(id){
     const im = $('#vImg', b); if (im) im.addEventListener('click', () => b.classList.toggle('zoom')); b.classList.add('img'); } }
 
 // ---------- нотатки ----------
-ACT.newNote = d => d.about ? editNote(null, true, {loc: null, day: null, about: d.about}) : editNote(null, false, d.free ? {loc: null, day: null} : {loc: d.loc || T.sel || null});
+ACT.newNote = d => d.about ? editNote(null, true, {loc: null, day: null, about: d.about}) : editNote(null, false, Object.assign(d.free ? {loc: null, day: null} : {loc: d.loc || T.sel || null}, d.char ? {char: d.char} : {}));
 ACT.editNote = d => { const n = (d.priv ? T.mine : T.notes)[d.id]; if (n && !myNote(n)) return toast('Це нотатка іншого персонажа'); editNote(d.id, !!d.priv); };
 ACT.delNote = async d => { const n = (d.priv ? T.mine : T.notes)[d.id]; if (n && !myNote(n) && !isDM()) return toast('Це нотатка іншого персонажа'); if (!(await confirmDialog(((d.priv ? T.mine : T.notes)[d.id] || {}).letter ? 'Видалити лист?' : 'Видалити нотатку?', 'Видалити', true))) return; const p = d.priv ? `mine/${store.uid}/${d.id}` : `notes/${d.id}`;
   try { await store.remove(roomPath(T.room, p)); } catch (e){ toast('Не вдалося видалити: ' + e.message); } };
 function editNote(id, priv, preset){
   const v = V(), src = priv ? T.mine : T.notes, old = id && src[id]; if (id && !old) return;
   const n = old ? Object.assign({}, old) : Object.assign({text: '', loc: null, day: T.day}, preset || {});
-  const body = `<label class="field"><span>Нотатка</span><textarea id="nT" rows="6" placeholder="Підозри, плани, кого розпитати, що купити…">${esc(n.text)}</textarea></label>
+  const body = `${n.about ? '' : asCharField(n.char, 'нотатка')}<label class="field"><span>Нотатка</span><textarea id="nT" rows="6" placeholder="Підозри, плани, кого розпитати, що купити…">${esc(n.text)}</textarea></label>
     <label class="field"><span>Місце (необов'язково)</span><select id="nL">${locSelectOptions(v, '— без місця —', n.loc)}</select></label>
     <label class="check"><input type="checkbox" id="nDo" ${n.day != null ? 'checked' : ''}> Прив'язати до дати в грі</label><div class="field" id="nDayBox">${dateInput(v, 'nD', n.day ?? T.day)}</div>
     ${shareRadios(old || priv ? shareOf(n, priv) : n.about ? 'me' : 'dm')}`;
@@ -220,8 +220,8 @@ function editNote(id, priv, preset){
     buttons: [{label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: async dlg => {
       const text = val(dlg, '#nT').trim(); if (!text){ toast('Нотатка порожня'); return false; }
       const share = ($('input[name=nShare]:checked', dlg.el) || {}).value || 'dm', nid = id || newId('m');
-      const ch = old ? old.char : !isDM() ? T.charId : null, c = ch && charOf(v, ch);
-      const rec = {uid: store.uid, author: c ? c.name : old ? old.author : authorName(), char: ch || null, about: n.about || null, text, loc: val(dlg, '#nL') || null, day: checked(dlg, '#nDo') ? readDateInput(v, 'nD', dlg.el) : null, created: (old && old.created) || Date.now(), updated: Date.now()};
+      const ch = isDM() && $('#asChar', dlg.el) ? val(dlg, '#asChar') || null : old ? old.char : !isDM() ? T.charId : null, c = ch && charOf(v, ch);
+      const rec = {uid: store.uid, author: c ? c.name : isDM() ? 'Майстер' : old ? old.author : authorName(), char: ch || null, about: n.about || null, text, loc: val(dlg, '#nL') || null, day: checked(dlg, '#nDo') ? readDateInput(v, 'nD', dlg.el) : null, created: (old && old.created) || Date.now(), updated: Date.now()};
       for (const k of ['loc', 'day', 'char', 'about']) if (rec[k] == null) delete rec[k];
       try { await saveShared(nid, old ? priv : null, share, rec); } catch (e){ toast('Не вдалося зберегти: ' + e.message); return false; } }}],
     onMount(dlg){ const s = () => { $('#nDayBox', dlg.el).hidden = !checked(dlg, '#nDo'); }; $('#nDo', dlg.el).addEventListener('change', s); s(); } }); }

@@ -57,6 +57,7 @@ function noteHtml(v, n, o){ o = o || {}; const mine = myNote(n), canDel = mine |
 const myNote = n => n.uid === store.uid && (isDM() || !n.char || !T.charId || n.char === T.charId);
 const seeNote = n => isDM() || n.share === 'party' || (n.char ? n.char === T.charId : n.uid === store.uid);
 // Хто бачить: 'party' — увесь загін; 'dm' — автор і майстер (notes/); 'me' — лише автор (mine/<uid>, майстер теж не бачить).
+const asCharField = (cur, what) => isDM() ? `<label class="field"><span>Від імені — ${what} з'явиться на аркуші персонажа, і гравець її побачить (змінювати зможеш лише ти)</span><select id="asChar"><option value="">Майстер — від себе</option>${(T.C.chars || []).map(c => `<option value="${esc(c.id)}" ${c.id === cur ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>` : '';
 const SHARE = [['party', 'Увесь загін'], ['dm', 'Я і майстер'], ['me', 'Лише я']];
 const shareOf = (n, priv) => priv ? 'me' : n && n.share === 'party' ? 'party' : 'dm';
 const shareRadios = cur => `<div class="field"><span>Хто бачить</span><div class="toolrow share">${SHARE.map(([k, t]) => `<label class="check" style="margin:0"><input type="radio" name="nShare" value="${k}" ${k === cur ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div></div>`;

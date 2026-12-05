@@ -66,10 +66,10 @@ function charSheetHtml(id){
   let ch = '';
   if (me) ch += chapter('quick', 'Швидкі нотатки', `<textarea id="quickT" class="quick" rows="8" placeholder="Що завгодно: імена, підозри, борги, список покупок…">${esc(quickText(id))}</textarea><p class="muted qs" id="quickS">Зберігається само. Бачиш лише ти, на цьому пристрої.</p>`);
   if (full) ch += chapter('notes', 'Нотатки', ns.map(n => noteHtml(v, n, {noAuthor: true})).join('') || `<p class="muted">${me ? 'Ще немає. Нотатку можна прив\'язати до місця чи дати — або ні.' : 'Цей персонаж ще нічого не записав.'}</p>`,
-    {tools: me ? ' <button class="btn solid small" data-act="newNote" data-free="1">+ Нотатка</button>' : ''});
+    {tools: me || dmv ? ` <button class="btn solid small" data-act="newNote" data-free="1" ${dmv ? `data-char="${esc(id)}" title="Нотатка від імені ${esc(c.name)}"` : ''}>+ Нотатка</button>` : ''});
   const ls = allLetters().filter(n => n.char === id);
-  if (full && (me || ls.length)) ch += chapter('letters', 'Листи', ls.map(n => letterHtml(v, n)).join('') || '<p class="muted">Листи, які пише персонаж: кому, коли написано, коли надіслано.</p>',
-    {tools: me ? ' <button class="btn solid small" data-act="newLetter">+ Лист</button>' : ''});
+  if (full && (me || dmv || ls.length)) ch += chapter('letters', 'Листи', ls.map(n => letterHtml(v, n)).join('') || '<p class="muted">Листи, які пише персонаж: кому, коли написано, коли надіслано.</p>',
+    {tools: me || dmv ? ` <button class="btn solid small" data-act="newLetter" ${dmv ? `data-char="${esc(id)}" title="Лист від імені ${esc(c.name)}"` : ''}>+ Лист</button>` : ''});
   if (!me) ch += chapter('about', 'Мої нотатки про ' + c.name, mineAbout.map(n => noteHtml(v, n, {noAbout: true})).join('') || '<p class="muted">Бачиш лише ти: що думаєш про цього персонажа, що він казав, у чому підозрюєш.</p>',
     {tools: ` <button class="btn solid small" data-act="newNote" data-about="${esc(id)}">+ Нотатка</button>`});
   if (full && es.length) ch += chapter('log', 'Журнал', es.map(en => entryHtml(v, en, {later: true})).join(''), {sub: 'лише з ' + (me ? 'тобою' : 'цим персонажем') + ', не з усім загоном'});
@@ -96,21 +96,21 @@ function letterHtml(v, n){ const mine = myNote(n), canDel = mine || isDM(), t = 
     <div class="md ltext">${md(n.text || '')}</div>${long ? `<button class="link ltog" data-act="letterToggle" data-id="${esc(n.id)}">${open ? 'Згорнути ▴' : 'Розгорнути ▾'}</button>` : ''}</article>`; }
 // Довгий лист показується згорнутим (кілька рядків); стан — T.openLetters, тож переживає перемальовування.
 ACT.letterToggle = (d, el) => { T.openLetters = T.openLetters || {}; const open = T.openLetters[d.id] = !T.openLetters[d.id]; const a = el.closest('.letter'); a.classList.toggle('closed', !open); el.textContent = open ? 'Згорнути ▴' : 'Розгорнути ▾'; };
-ACT.newLetter = () => editLetter(null, false);
+ACT.newLetter = d => editLetter(null, false, d && d.char);
 ACT.editLetter = d => { const n = (d.priv ? T.mine : T.notes)[d.id]; if (n && !myNote(n)) return toast('Це лист іншого персонажа'); editLetter(d.id, !!d.priv); };
-function editLetter(id, priv){
+function editLetter(id, priv, forChar){
   const v = V(), old = id && (priv ? T.mine : T.notes)[id]; if (id && !old) return;
-  const n = old ? Object.assign({}, old) : {to: '', text: '', day: T.day, sent: null};
+  const n = old ? Object.assign({}, old) : {to: '', text: '', day: T.day, sent: null, char: forChar || null};
   openDialog({title: old ? 'Лист' : 'Новий лист', wide: true,
-    body: `<label class="field"><span>Кому</span><input type="text" id="lTo" value="${esc(n.to || '')}" placeholder="Напр.: Барон Вальд, замок Гнилий Брід"></label>
+    body: `${asCharField(n.char, 'лист')}<label class="field"><span>Кому</span><input type="text" id="lTo" value="${esc(n.to || '')}" placeholder="Напр.: Барон Вальд, замок Гнилий Брід"></label>
       <label class="field"><span>Текст листа</span><textarea id="lX" rows="9" placeholder="Шановний…">${esc(n.text || '')}</textarea></label>
       <div class="row"><div class="field"><label class="check" style="margin:0 0 4px"><input type="checkbox" id="lDo" ${n.day != null ? 'checked' : ''}> Коли написано (дата в грі)</label><div id="lDayBox">${dateInput(v, 'lD', n.day ?? T.day)}</div></div>
         <div class="field"><label class="check" style="margin:0 0 4px"><input type="checkbox" id="lSo" ${n.sent != null ? 'checked' : ''}> Надіслано</label><div id="lSentBox">${dateInput(v, 'lS', n.sent ?? n.day ?? T.day)}</div></div></div>
       ${shareRadios(old ? shareOf(n, priv) : 'dm')}`,
     buttons: [{label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: async dlg => {
       const text = val(dlg, '#lX').trim(); if (!text){ toast('Лист порожній'); return false; }
-      const ch = old ? old.char : !isDM() ? T.charId : null, c = ch && charOf(v, ch), share = ($('input[name=nShare]:checked', dlg.el) || {}).value || 'dm';
-      const rec = {uid: store.uid, letter: true, author: c ? c.name : old ? old.author : authorName(), char: ch || null, to: val(dlg, '#lTo').trim(), text,
+      const ch = isDM() ? val(dlg, '#asChar') || null : old ? old.char : T.charId, c = ch && charOf(v, ch), share = ($('input[name=nShare]:checked', dlg.el) || {}).value || 'dm';
+      const rec = {uid: store.uid, letter: true, author: c ? c.name : isDM() ? 'Майстер' : old ? old.author : authorName(), char: ch || null, to: val(dlg, '#lTo').trim(), text,
         day: checked(dlg, '#lDo') ? readDateInput(v, 'lD', dlg.el) : null, sent: checked(dlg, '#lSo') ? readDateInput(v, 'lS', dlg.el) : null, created: (old && old.created) || Date.now(), updated: Date.now()};
       for (const k of ['char', 'day', 'sent']) if (rec[k] == null) delete rec[k]; if (!rec.to) delete rec.to;
       try { await saveShared(id || newId('l'), old ? priv : null, share, rec); } catch (e){ toast('Не вдалося зберегти: ' + e.message); return false; } }}],
