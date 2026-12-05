@@ -95,6 +95,15 @@ function descChapters(text){ const out = []; let cur = {title: 'Опис', lines
   for (const ln of String(text || '').replace(/\r/g, '').split('\n')){ const m = ln.match(/^#\s+(.+)$/);
     if (m){ if (cur.lines.join('').trim()) out.push(cur); cur = {title: m[1].trim(), lines: []}; } else cur.lines.push(ln); }
   if (cur.lines.join('').trim() || cur.title !== 'Опис') out.push(cur); return out.map(c => ({title: c.title, text: c.lines.join('\n').trim()})); }
+// Плитка зачіпки / пам'ятного моменту: дата, назва, текст обрізано — клік по плитці розгортає її на весь рядок (T.tileOpen).
+function tileHtml(v, en, at){ const dmv = dmView(), ses = sessionOf(v, en.session);
+  const chips = (en.chars || []).map(id => charChip(v, id)).join('') + (en.locs || []).filter(id => id !== at).map(id => locChip(v, id)).join('') + (en.docs || []).map(id => docChip(v, id)).join('');
+  return `<article class="entry tile k-${entryKind(en)} ${en.done ? 'done' : ''} ${en.hidden ? 'is-hidden' : ''} ${(T.tileOpen || {})[en.id] ? 'open' : ''}" data-tile="${esc(en.id)}">
+    <div class="emeta"><button class="link" data-act="goDay" data-day="${en.day}" title="Перейти до цієї дати на таймлайні">${esc(fmtDay(v, en.day, true))}</button>${ses ? ` · с. ${esc(ses.n)}` : ''}${en.hidden && dmv ? ' · <span class="sec">приховано</span>' : ''}${entryKind(en) === 'hook' && en.done ? ' · розкрито' : ''}
+      ${dmv ? `<span class="etools"><button class="btn small" data-act="editEntry" data-id="${en.id}" title="Змінити">✎</button></span>` : ''}</div>
+    ${en.title ? `<h5>${esc(en.title)}</h5>` : ''}<div class="tbody">${chips ? `<div class="chips">${chips}</div>` : ''}${en.text ? `<div class="md">${md(en.text)}</div>` : ''}${dmv && en.secret ? `<div class="secret md">${md(en.secret)}</div>` : ''}</div></article>`; }
+document.addEventListener('click', e => { const t = e.target.closest('.tile[data-tile]'); if (!t || e.target.closest('a,button,input')) return;
+  const o = T.tileOpen = T.tileOpen || {}, id = t.dataset.tile; o[id] = !o[id]; t.classList.toggle('open', !!o[id]); });
 function dossierHtml(id){
   const v = V(), e = elById(v, id); if (!e) return null; const L = (v.locs || {})[id] || {}, dmv = dmView(), hid = dmv && elHidden(T.C, id);
   const es = entriesAt(v, id), of = k => es.filter(en => entryKind(en) === k), ds = docsAt(v, id), ns = locNotes(id), days = locDays(v, id);
@@ -107,8 +116,10 @@ function dossierHtml(id){
   if (kn.length) ch += chapter('lore', dmv ? 'Знання про це місце' : 'Ваші знання про це місце', kn.map(l => { const p = loreParts(v, l);
     return `<article class="lore-item ${l.hidden && dmv ? 'is-hidden' : ''}"><h3 class="toc-sub lore-t" data-title="${esc(l.title || 'Без назви')}">${esc(l.title || 'Без назви')}${p.sub ? `<small>${esc(p.sub)}</small>` : ''}${p.tools}</h3>${p.body.replace(/^<div class="chips">[\s\S]*?<\/div>/, '')}</article>`; }).join(''));
   if (es.length || dmv) ch += chapter('log', 'Журнал', list(of('event'), 'Тут ще нічого не сталося.'), {tools: add('event', 'Подія')});
-  if (of('moment').length || dmv) ch += chapter('moments', 'Пам\'ятні моменти', list(of('moment'), 'Ще немає.'), {tools: add('moment', 'Момент')});
-  if (hooks.length || dmv) ch += chapter('hooks', 'Зачіпки', list(hooks, 'Ще немає.'), {sub: hooks.length ? `${hooks.filter(x => !x.done).length} відкрито` : '', tools: add('hook', 'Зачіпка')});
+  // зачіпки ліворуч, пам'ятні моменти праворуч — плитками (на вузькому екрані одна під одною)
+  const ms = of('moment'), col = (k, title, arr, sub, btn) => arr.length || dmv ? `<div class="hm-col k-${k}"><h4>${ENTRY_KINDS[k].icon} ${title}${sub ? `<small>${esc(sub)}</small>` : ''}${add(k, btn)}</h4>${arr.length ? `<div class="tiles">${arr.map(en => tileHtml(v, en, id)).join('')}</div>` : '<p class="muted">Ще немає.</p>'}</div>` : '';
+  if (hooks.length || ms.length || dmv) ch += chapter('hm', dmv || (hooks.length && ms.length) ? 'Зачіпки й пам\'ятні моменти' : hooks.length ? 'Зачіпки' : 'Пам\'ятні моменти',
+    `<div class="hm-grid">${col('hook', 'Зачіпки', hooks, hooks.length ? `${hooks.filter(x => !x.done).length} відкрито` : '', 'Зачіпка')}${col('moment', 'Пам\'ятні моменти', ms, '', 'Момент')}</div>`);
   if (ds.length || dmv) ch += chapter('docs', 'Роздатки', ds.length ? docGrid(v, ds) : '<p class="muted">Тут ще нічого не знайшли.</p>', {tools: dmv ? ` <button class="btn solid small" data-act="newDoc" data-loc="${esc(id)}">+ Роздатка</button>` : ''});
   if (dmv && L.secret) ch += chapter('secret', 'Таємне', `<div class="secret md">${md(L.secret)}</div>`);
   ch += chapter('notes', 'Додаткові нотатки', ns.map(n => noteHtml(v, n, {noLoc: true})).join('') || '<p class="muted">Нотаток ще немає — додай першу.</p>', {tools: ` <button class="btn solid small" data-act="newNote" data-loc="${esc(id)}">+ Нотатка</button>`});

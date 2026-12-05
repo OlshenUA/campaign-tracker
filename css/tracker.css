@@ -587,3 +587,22 @@ h3.lore-t .btn{margin-left:auto}
 .hdot{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--ink2);background:transparent;padding:0;cursor:pointer}
 .hdot.on{background:var(--accent);border-color:var(--accent)}
 @media (max-width:760px){ .hpage{grid-template-columns:1fr;gap:12px;min-height:0} .hnav{gap:6px} }
+
+/* досьє: зачіпки ліворуч, пам'ятні моменти праворуч — плитками */
+.hm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px 22px;align-items:start}
+.hm-col > h4{display:flex;align-items:baseline;gap:8px;margin:0 0 8px;font:400 19px/1.2 Kurale,serif}
+.hm-col > h4 small{font:13px 'Old Standard TT',serif;color:var(--ink2)}
+.hm-col > h4 .btn{margin-left:auto;align-self:center}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.page .entry.tile{margin:0;padding:6px 9px 8px;border:1px solid rgba(42,27,14,.28);border-top:3px solid var(--accent);border-radius:5px;background:rgba(255,255,255,.22);cursor:pointer;min-height:92px}
+.page .entry.tile.k-hook{border-top-color:#2f5d8a}
+.page .entry.tile.is-hidden{border:1px dashed #a58bc8;border-top:3px dashed #a58bc8}
+.page .entry.tile:hover{background:rgba(255,255,255,.4)}
+.page .entry.tile .emeta{font-size:12px}
+.page .entry.tile h5{font-size:16.5px;line-height:1.2;margin:3px 0}
+.page .entry.tile.k-hook.done{opacity:.68}
+.tile .tbody{max-height:5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+.tile .tbody .md{font-size:15px;line-height:1.35}
+.tile .tbody .chips{margin:0 0 3px}
+.tile.open{grid-column:1 / -1;cursor:zoom-out}
+.tile.open .tbody{max-height:none;-webkit-mask-image:none;mask-image:none}
