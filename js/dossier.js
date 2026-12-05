@@ -172,15 +172,15 @@ function jwItemHtml(v, it){
   if (it.t === 'lore'){ const l = it.x; return `<div class="jw-found ${l.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${l.day != null ? esc(fmtDay(v, l.day, true)) + ' · ' : ''}нові знання:</span> <button class="chip" data-act="loreOpen" data-id="${esc(l.id)}">📜 ${esc(l.title || 'Без назви')}</button>${(l.locs || []).map(x => locChip(v, x)).join('')}</div>`; }
   if (it.t === 'news'){ const n = it.x; return `<div class="jw-found ${n.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${esc(fmtDay(v, n.day, true))} · новини:</span> <button class="chip" data-act="newsOpen" data-id="${esc(n.id)}">📰 ${esc(n.title || 'Газета')}</button></div>`; }
   const d = it.x; return `<div class="jw-found ${d.hidden && dmView() ? 'is-hidden' : ''}"><span class="muted">${esc(fmtDay(v, d.day, true))} · знайдено:</span> ${docChip(v, d.id)}${d.loc && elById(v, d.loc) ? ' ' + locChip(v, d.loc) : ''}</div>`; }
-// Глава хроніки: події, моменти, нотатки й листи — по порядку; зачіпки, знайдене (роздатки, знання) і решта (завдання, новини) —
+// Глава хроніки: події, нотатки й листи — по порядку; зачіпки, пам'ятні моменти (плитками), знайдене (роздатки, знання) і решта (завдання, новини) —
 // у згорнутих блоках унизу (<details>; що розгорнуто — T.jw.open[ключ групи:блок]; під час пошуку розгорнуто все).
-const JW_FOLD = [['hook', '🪝 Зачіпки'], ['found', '📜 Знайдено'], ['other', '📋 Завдання й новини']];
-const jwFold = it => it.t === 'entry' ? (entryKind(it.x) === 'hook' ? 'hook' : '') : it.t === 'doc' || it.t === 'lore' ? 'found' : it.t === 'task' || it.t === 'news' ? 'other' : '';
+const JW_FOLD = [['hook', '🪝 Зачіпки'], ['moment', '⭐ Пам\'ятні моменти'], ['found', '📜 Знайдено'], ['other', '📋 Завдання й новини']];
+const jwFold = it => it.t === 'entry' ? (entryKind(it.x) === 'event' ? '' : entryKind(it.x)) : it.t === 'doc' || it.t === 'lore' ? 'found' : it.t === 'task' || it.t === 'news' ? 'other' : '';
 function jwGroupBody(v, g){ const main = g.items.filter(it => !jwFold(it)), open = T.jw.open || {};
   return main.map(it => jwItemHtml(v, it)).join('') + JW_FOLD.map(([k, t]) => { const arr = g.items.filter(it => jwFold(it) === k); if (!arr.length) return '';
     const key = g.key + ':' + k, isOpen = !!(T.jw.q || '').trim() || open[key];
     const sub = k === 'hook' ? (n => n ? ` · відкрито ${n}` : ' · усі розкрито')(arr.filter(it => !it.x.done).length) : '';
-    const inner = k === 'hook' ? `<div class="tiles">${arr.map(it => tileHtml(v, it.x)).join('')}</div>` : arr.map(it => jwItemHtml(v, it)).join('');
+    const inner = k === 'hook' || k === 'moment' ? `<div class="tiles">${arr.map(it => tileHtml(v, it.x)).join('')}</div>` : arr.map(it => jwItemHtml(v, it)).join('');
     return `<details class="jw-fold k-${k}" data-jo="${esc(key)}" ${isOpen ? 'open' : ''}><summary>${t} <small>${arr.length}${sub}</small></summary><div class="jw-fold-in">${inner}</div></details>`; }).join(''); }
 const JW_TABS = [['chron', 'Хроніка'], ['tasks', 'Завдання'], ['lore', 'Знання'], ['docs', 'Роздатки']];
 function jwHead(tab, extra){ return `<div class="vhead jw-head"><div class="bigtabs" role="tablist" aria-label="Журнал">${JW_TABS.map(([k, t]) => `<button class="bigtab" role="tab" data-act="jwTab" data-t="${k}" aria-pressed="${tab === k}">${t}</button>`).join('')}</div><span class="spacer"></span>${extra || ''}<button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div>`; }

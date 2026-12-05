@@ -41,23 +41,43 @@ async function compressImage(file, maxSide, q){
 }
 
 // ================= простий текст із розміткою =================
-// Абзаци через порожній рядок, # заголовок, > цитата, - список, **жирний**, *курсив*, посилання http(s), ![підпис](файл) — зображення.
+// Підмножина Markdown (і для полів, і для .md з assets/): абзаци (рядки всередині — через <br>), # / ## заголовок (h3, у змісті), ### і глибше (h4),
+// > цитата, - * • список, 1. нумерований, | таблиця |, --- риска; **жирний** / __жирний__, *курсив* / _курсив_, ~~закреслений~~, `код`,
+// [текст](посилання), посилання http(s), ![підпис](файл) — зображення.
 function mdInline(s){
-  const imgs = [];   // ![підпис](assets/файл.jpg) — зображення в тексті
-  s = String(s).replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m, alt, src) => { imgs.push(`<img class="mdimg" src="${esc(typeof srcUrl === 'function' ? srcUrl(src.trim()) : src.trim())}" alt="${esc(alt)}" title="${esc(alt)}" loading="lazy">`); return '\u0000' + (imgs.length - 1) + '\u0000'; });
-  s = esc(s);
-  s = s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?![*\w])/g, '$1<i>$2</i>');
-  s = s.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
-  return s.replace(/\u0000(\d+)\u0000/g, (m, i) => imgs[+i]);
+  const keep = [], put = h => '\u0000' + (keep.push(h) - 1) + '\u0000';
+  s = String(s).replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m, alt, src) => put(`<img class="mdimg" src="${esc(typeof srcUrl === 'function' ? srcUrl(src.trim()) : src.trim())}" alt="${esc(alt)}" title="${esc(alt)}" loading="lazy">`))
+    .replace(/`([^`]+)`/g, (m, c) => put(`<code>${esc(c)}</code>`));
+  s = esc(s).replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|assets\/[^)]+)\)/g, (m, t, u) => put(`<a href="${u.startsWith('assets/') && typeof srcUrl === 'function' ? esc(srcUrl(u)) : u}" target="_blank" rel="noopener">${t}</a>`));
+  s = s.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, (m, u) => put(`<a href="${u}" target="_blank" rel="noopener">${u}</a>`));
+  s = s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^\p{L}\p{N}_])__(?!\s)(.+?)__(?![\p{L}\p{N}_])/gu, '$1<b>$2</b>')
+    .replace(/(^|[^*\p{L}\p{N}])\*(?!\s)(.+?)\*(?![*\p{L}\p{N}])/gu, '$1<i>$2</i>').replace(/(^|[^\p{L}\p{N}_])_(?!\s)(.+?)_(?![\p{L}\p{N}_])/gu, '$1<i>$2</i>')
+    .replace(/~~(.+?)~~/g, '<s>$1</s>');
+  return s.replace(/\u0000(\d+)\u0000/g, (m, i) => keep[+i]);
 }
+function mdTable(rows){
+  const cells = r => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+  const sepRe = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/, hasHead = rows.length > 1 && sepRe.test(rows[1]);
+  const al = hasHead ? cells(rows[1]).map(c => c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : '') : [];
+  const td = (tag, c, i) => `<${tag}${al[i] ? ` style="text-align:${al[i]}"` : ''}>${mdInline(c)}</${tag}>`;
+  const body = (hasHead ? rows.slice(2) : rows).filter(r => !sepRe.test(r));
+  return `<div class="mdtable"><table>${hasHead ? `<thead><tr>${cells(rows[0]).map((c, i) => td('th', c, i)).join('')}</tr></thead>` : ''}<tbody>${body.map(r => `<tr>${cells(r).map((c, i) => td('td', c, i)).join('')}</tr>`).join('')}</tbody></table></div>`; }
 function md(text){
-  const blocks = String(text || '').replace(/\r/g, '').replace(/^(#{1,3}\s.*)$/gm, '\n$1\n').split(/\n\s*\n/); let out = '';   // заголовок — завжди окремий блок
-  for (const b of blocks){ const lines = b.split('\n').filter(l => l.trim() !== ''); if (!lines.length) continue;
-    if (lines.length === 1 && /^#{1,3}\s/.test(lines[0])){ out += `<h3>${mdInline(lines[0].replace(/^#+\s*/, ''))}</h3>`; continue; }
-    if (lines.every(l => /^>\s?/.test(l))){ out += `<blockquote>${lines.map(l => mdInline(l.replace(/^>\s?/, ''))).join('<br>')}</blockquote>`; continue; }
-    if (lines.every(l => /^[-•]\s/.test(l))){ out += `<ul>${lines.map(l => `<li>${mdInline(l.replace(/^[-•]\s/, ''))}</li>`).join('')}</ul>`; continue; }
-    out += `<p>${lines.map(mdInline).join('<br>')}</p>`; }
-  return out;
+  const lines = String(text || '').replace(/\r/g, '').split('\n'); let out = '', para = [];
+  const flush = () => { if (para.length) out += `<p>${para.map(mdInline).join('<br>')}</p>`; para = []; };
+  const UL = /^\s*[-*•]\s+/, OL = /^\s*(\d+)[.)]\s+/;
+  for (let i = 0; i < lines.length; i++){ const l = lines[i];
+    const take = re => { const a = []; while (i < lines.length && re.test(lines[i])) a.push(lines[i++]); i--; return a; };
+    if (!l.trim()){ flush(); continue; }
+    let m = l.match(/^\s*(#{1,6})\s+(.*?)\s*#*\s*$/);
+    if (m){ flush(); out += m[1].length <= 2 ? `<h3>${mdInline(m[2])}</h3>` : `<h4>${mdInline(m[2])}</h4>`; continue; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)){ flush(); out += '<hr>'; continue; }
+    if (/^\s*\|/.test(l)){ flush(); out += mdTable(take(/^\s*\|/)); continue; }
+    if (/^\s*>/.test(l)){ flush(); out += `<blockquote>${md(take(/^\s*>/).map(x => x.replace(/^\s*>\s?/, '')).join('\n'))}</blockquote>`; continue; }
+    if (UL.test(l)){ flush(); out += `<ul>${take(UL).map(x => `<li>${mdInline(x.replace(UL, ''))}</li>`).join('')}</ul>`; continue; }
+    if ((m = l.match(OL))){ flush(); out += `<ol${+m[1] !== 1 ? ` start="${+m[1]}"` : ''}>${take(OL).map(x => `<li>${mdInline(x.replace(OL, ''))}</li>`).join('')}</ol>`; continue; }
+    para.push(l.trim()); }
+  flush(); return out;
 }
 
 // ================= діалоги =================
