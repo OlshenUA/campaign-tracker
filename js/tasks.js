@@ -3,6 +3,7 @@
 // Лежать окремо від кампанії: rooms/<код>/tasks/<id> (правило бази: писати може майстер або будь-хто з members/).
 // {id, uid /* хто створив */, by /* підпис */, title, text, source /* хто дав: персонаж гравця, НІП… */,
 //  got: {day, session} /* отримано */, done: bool, failed: bool /* провалено (done тоді false) */, doneAt: {day, session} /* коли завершено: виконано чи провалено */,
+//  reward /* нагорода: пише лише майстер, гравці бачать, коли завдання виконано */,
 //  steps: [{id, text, done, failed}], for: [id персонажів] /* особисте; порожньо — увесь загін */, created, updated}
 // Особисте (не для всього загону) бачать лише ці персонажі й майстер і воно стоїть на їхньому аркуші. Фільтр інтерфейсу, як і решта особистого.
 
@@ -32,6 +33,7 @@ function taskHtml(v, t, o){ o = o || {}; const st = t.steps, nd = st.filter(s =>
       <span class="etools"><button class="btn small" data-act="editTask" data-id="${esc(t.id)}" title="Змінити">✎</button>${canDel ? `<button class="btn small" data-act="delTask" data-id="${esc(t.id)}" title="Видалити">🗑</button>` : ''}</span></div>
     ${meta ? `<div class="task-meta">${meta}</div>` : ''}${who ? `<div class="chips">${who}</div>` : ''}
     ${t.text ? `<div class="md">${md(t.text)}</div>` : ''}
+    ${t.reward && (ts === 1 || dmView()) ? `<div class="task-reward ${ts === 1 ? '' : 'pending'}"><b>🏆 Нагорода</b>${ts === 1 ? '' : '<small> · гравці побачать, коли завдання буде виконано</small>'}<div class="md">${md(t.reward)}</div></div>` : ''}
     ${st.length ? `<ul class="steps">${st.map(s => `<li class="${['', 'done', 'failed'][stOf(s)]}">${tbox(stOf(s), `data-act="taskStep" data-id="${esc(t.id)}" data-s="${esc(s.id)}"`)}<span>${esc(s.text)}</span></li>`).join('')}</ul>` : ''}</article>`; }
 
 function tasksBody(v){ const ts = allTasks(v), act = ts.filter(t => !stOf(t)), fin = ts.filter(t => stOf(t) === 1), bad = ts.filter(t => stOf(t) === 2);
@@ -79,17 +81,18 @@ function editTask(id){
       <div class="field"><span>Стан</span><div class="toolrow share">${['Відкрите', 'Виконано', 'Провалено'].map((l, i) => `<label class="check"><input type="radio" name="tSt" value="${i}" ${stOf(t) === i ? 'checked' : ''}> ${['☐', '✓', '✕'][i]} ${l}</label>`).join('')}</div></div>
       <div class="row" id="tDoneRow"><div class="field"><label class="check"><input type="checkbox" id="tDo" ${dn.day != null ? 'checked' : ''}> <span id="tDoL">Коли завершено</span> (дата в грі)</label><div id="tDoBox">${dateInput(v, 'tDd', dn.day ?? T.day)}</div></div>
         <label class="field"><span>На сесії</span>${sesSel('tDs', dn.session)}</label></div>
+      ${isDM() ? `<label class="field"><span>🏆 Нагорода (необов'язково) — гравці побачать її, коли завдання буде виконано</span><textarea id="tRw" rows="2" placeholder="Напр.: 50 золотих і прихильність старости">${esc(t.reward || '')}</textarea></label>` : ''}
       <div class="field"><span>Особисте — для кого (нікого не вибрано: увесь загін). Особисте бачать лише вони й майстер, і воно є на їхньому аркуші персонажа</span>${whoChecks(v, t.for, 'data-tfor')}</div>`,
     buttons: [{label: 'Скасувати'}, {label: 'Зберегти', primary: true, onClick: dlg => {
       const title = val(dlg, '#tT').trim(); if (!title){ toast('Як називається завдання?'); return false; }
       const steps = $$('.steprow', dlg.el).map(r => { const s = {id: $('.st', r).dataset.sid, text: $('.st', r).value.trim()}; setSt(s, +$('[data-sd]', r).dataset.st); return s; }).filter(s => s.text);
       const stv = +(($('[name=tSt]:checked', dlg.el) || {}).value || 0), done = stv > 0;
       const c = !isDM() && charOf(v, T.charId);
-      const rec = {uid: old ? old.uid : store.uid, by: old ? old.by : c ? c.name : isDM() ? 'Майстер' : authorName(), title, text: val(dlg, '#tX').trim(), source: val(dlg, '#tSrc').trim(),
+      const rec = {uid: old ? old.uid : store.uid, by: old ? old.by : c ? c.name : isDM() ? 'Майстер' : authorName(), title, text: val(dlg, '#tX').trim(), source: val(dlg, '#tSrc').trim(), reward: isDM() ? val(dlg, '#tRw').trim() : old ? old.reward || '' : '',
         got: {day: checked(dlg, '#tGo') ? readDateInput(v, 'tGd', dlg.el) : null, session: val(dlg, '#tGs') || null},
         done: stv === 1, failed: stv === 2, doneAt: done ? {day: checked(dlg, '#tDo') ? readDateInput(v, 'tDd', dlg.el) : null, session: val(dlg, '#tDs') || null} : null,
         steps, for: $$('[data-tfor]:checked', dlg.el).map(x => x.value), created: old ? old.created || Date.now() : Date.now(), updated: Date.now()};
-      for (const k of ['text', 'source', 'failed']) if (!rec[k]) delete rec[k];
+      for (const k of ['text', 'source', 'failed', 'reward']) if (!rec[k]) delete rec[k];
       saveTask(id || newId('t'), rec); }}],
     onMount(dlg){
       const box = $('#tSteps', dlg.el), add = () => { box.insertAdjacentHTML('beforeend', stepRow({text: ''})); $('.steprow:last-child .st', box).focus(); };

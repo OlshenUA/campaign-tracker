@@ -644,3 +644,9 @@ h3.lore-t .btn{margin-left:auto}
 .toc .tg.open .tw{transform:rotate(90deg)}
 .toc .tg:not(.open) .tsubs{display:none}
 @media (max-width:860px){ .toc .tg, .toc .tsubs{display:contents} .toc .tw{display:none} }
+/* Нагорода за завдання */
+.task-reward{margin:8px 0 0 32px;padding:6px 10px;border-left:3px solid #b08a2e;background:rgba(176,138,46,.1);border-radius:0 3px 3px 0}
+.task-reward > b{font:400 15px Kurale,serif}
+.task-reward small{color:var(--ink2);font-size:12.5px}
+.task-reward .md p{margin:2px 0 0}
+.task-reward.pending{border-left-style:dashed;opacity:.8}
