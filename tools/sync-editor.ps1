@@ -11,7 +11,7 @@ if (-not $Editor) {
 }
 if (-not $Editor -or -not (Test-Path (Join-Path $Editor 'js\render.js'))) { throw 'Editor folder not found. Pass -Editor <path>.' }
 $dst = Join-Path $root 'js\editor'
-foreach ($f in 'core.js', 'render.js', 'nature.js', 'labels.js', 'generators.js') { Copy-Item (Join-Path $Editor "js\$f") $dst -Force }
+foreach ($f in 'core.js', 'render.js', 'nature.js', 'rifts.js', 'labels.js', 'layers.js', 'generators.js') { Copy-Item (Join-Path $Editor "js\$f") $dst -Force }
 Copy-Item (Join-Path $Editor 'maps\kraitren-north-start.json') (Join-Path $root 'maps') -Force
 $rev = git -C $Editor rev-parse --short HEAD
 "editor $rev" | Out-File -Encoding ascii (Join-Path $dst 'VERSION.txt')

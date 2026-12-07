@@ -104,10 +104,12 @@ ACT.editParty = d => {
 ACT.routeMode = d => { if (!T.C.map) return toast('Спершу завантаж мапу'); if (MV.mode === 'route' && T.party === d.id){ setMode('view'); renderTab(); return; } T.party = d.id; selectLoc(null); setMode('route'); renderTab(); };
 ACT.setMode = d => { setMode(d.m || 'view'); renderTab(); };
 function curParty(){ const C = T.C; if (!partyOf(C, T.party)) T.party = C.parties[0].id; return partyOf(C, T.party); }
-function addTrackPoint(c, loc){ const p = curParty(); T.C.track.push({id: newId('t'), party: p.id, day: T.day, seq: Date.now(), x: Math.round(c[0]), y: Math.round(c[1]), loc: loc || null}); changed(); }
+function addTrackPoint(c, loc){ const p = curParty(); T.C.track.push(withLayer0({id: newId('t'), party: p.id, day: T.day, seq: Date.now(), x: Math.round(c[0]), y: Math.round(c[1]), loc: loc || null}, MV.layer)); changed(); }
+// шар у точці маршруту чи мітці пишемо лише не для землі (старі дані без поля — земля)
+function withLayer0(o, n){ if (n | 0) o.layer = n | 0; else delete o.layer; return o; }
 function addTrackPointAt(locId, day, quiet){ const c = elCenter(T.C, locId); if (!c) return; const p = curParty();
   const same = T.C.track.find(t => t.party === p.id && t.day === day && t.loc === locId); if (same){ if (!quiet) toast('Ця точка вже є на маршруті'); return; }
-  T.C.track.push({id: newId('t'), party: p.id, day, seq: Date.now(), x: Math.round(c[0]), y: Math.round(c[1]), loc: locId}); if (!quiet){ changed(); toast(`«${p.name}» тут: ${fmtDay(T.C, day)}`); } }
+  T.C.track.push(withLayer0({id: newId('t'), party: p.id, day, seq: Date.now(), x: Math.round(c[0]), y: Math.round(c[1]), loc: locId}, elLayer(T.C, locId))); if (!quiet){ changed(); toast(`«${p.name}» тут: ${fmtDay(T.C, day)}`); } }
 ACT.partyHere = d => addTrackPointAt(d.id, T.day, false);
 ACT.editPoint = d => editTrackPoint(d.id);
 function editTrackPoint(id){
@@ -118,12 +120,12 @@ function editTrackPoint(id){
     <label class="field"><span>Примітка (видно гравцям)</span><input type="text" id="tN" value="${esc(t.note || '')}" placeholder="Напр.: ночівля, засідка, переправа"></label>`,
     buttons: [{label: 'Видалити точку', danger: true, left: true, onClick: () => { C.track = C.track.filter(x => x.id !== id); changed(); }}, {label: 'Скасувати'},
       {label: 'Зберегти', primary: true, onClick: dlg => { const day = readDateInput(C, 'tD', dlg.el); if (day == null){ toast('Перевір дату'); return false; }
-        const loc = val(dlg, '#tL') || null; if (loc && loc !== t.loc){ const c = elCenter(C, loc); if (c){ t.x = Math.round(c[0]); t.y = Math.round(c[1]); } }
+        const loc = val(dlg, '#tL') || null; if (loc && loc !== t.loc){ const c = elCenter(C, loc); if (c){ t.x = Math.round(c[0]); t.y = Math.round(c[1]); withLayer0(t, elLayer(C, loc)); } }
         if (day !== t.day) t.seq = Date.now(); t.day = day; t.loc = loc; t.note = val(dlg, '#tN').trim(); if (!t.note) delete t.note; const tp = $('#tP', dlg.el); if (tp) t.party = tp.value; changed(); }}]}); }
 
 // ---------- мітки й описи місць ----------
 ACT.addPin = () => { if (!T.C.map) return toast('Спершу завантаж мапу'); selectLoc(null); setMode('pin'); };
-function addPinAt(x, y){ const p = {id: newId('p'), x: Math.round(x), y: Math.round(y), type: 'poi', size: 30, label: 'Нова мітка', hidden: true}; T.C.pins.push(p); setMode('view'); changed(); selectLoc(p.id); editLoc(p.id, true); }
+function addPinAt(x, y){ const p = withLayer0({id: newId('p'), x: Math.round(x), y: Math.round(y), type: 'poi', size: 30, label: 'Нова мітка', hidden: true}, MV.layer); T.C.pins.push(p); setMode('view'); changed(); selectLoc(p.id); editLoc(p.id, true); }
 ACT.editLoc = d => editLoc(d.id);
 function editLoc(id, isNew){
   const C = T.C, e = elById(C, id); if (!e) return; const L = Object.assign({title: '', text: '', more: '', img: '', secret: ''}, C.locs[id]); const pin = e.t === 'pin';
@@ -302,7 +304,7 @@ ACT.importMap = () => {
           else if (b.dataset.src === 'example'){ const r = await fetch('maps/kraitren-north-start.json'); const m = await r.json(); normalizeMap(m); m.name = 'Північний Крайтрен'; mark(b, m, m.name); }
         } catch (er){ console.error(er); toast('Не вдалося прочитати мапу: ' + er.message); } }); } }); };
 const LIB_KEY = id => 'suzerain-maps-v1:map:' + id;
-const mapIds = m => new Set([].concat((m && m.shapes) || [], (m && m.stamps) || [], (m && m.texts) || []).map(x => x.id));
+const mapIds = m => new Set(mapAll(m).lay.keys());
 // Місця, до яких щось прив'язано: опис, записи, роздатки, маршрут, знання, статус, нотатки.
 function usedLocIds(C){ const s = new Set(); for (const id in C.locs || {}) if (hasLocInfo(C, id)) s.add(id);
   for (const en of C.entries) for (const x of en.locs || []) s.add(x); for (const l of C.lore) for (const x of l.locs || []) s.add(x);
@@ -337,18 +339,23 @@ ACT.mapFromEditor = () => { const C = T.C, e = editorMapNow(C); if (!e) return A
   let m; try { m = normalizeMap(JSON.parse(localStorage.getItem(LIB_KEY(e.id)))); } catch (er){ return toast('Не вдалося прочитати мапу редактора: ' + er.message); }
   applyImportedMap(m, {hideNew: true}, e.id); };
 // Мітки трекера → штампи мапи в редакторі (з тими самими id: досьє, записи й нотатки лишаються прив'язаними).
+// штампи міток — у той шар мапи редактора, де стоїть мітка (активний шар редактора лежить у shapes/stamps/texts, решта — у layers)
+function stampsToLayers(raw, st){ const have = mapIds(raw);
+  for (const s of st){ if (have.has(s.id)) continue; const n = s.layer | 0; delete s.layer;
+    let L = raw; if (n !== (raw.layer | 0)){ if (!raw.layers || typeof raw.layers !== 'object') raw.layers = {}; L = raw.layers[n] || (raw.layers[n] = {shapes: [], stamps: [], texts: []}); }
+    if (!Array.isArray(L.stamps)) L.stamps = []; L.stamps.push(s); } }
 ACT.pinsToEditor = async () => { const C = T.C; if (!C.pins.length) return toast('Міток трекера немає');
-  const st = C.pins.map(p => { const o = {id: p.id, type: p.type || 'poi', x: Math.round(p.x), y: Math.round(p.y), size: p.size || 30, rot: 0}; const lb = (C.locs[p.id] || {}).title || p.label; if (lb && lb !== 'Нова мітка') o.label = lb; return o; });
+  const st = C.pins.map(p => { const o = {id: p.id, layer: p.layer | 0, type: p.type || 'poi', x: Math.round(p.x), y: Math.round(p.y), size: p.size || 30, rot: 0}; const lb = (C.locs[p.id] || {}).title || p.label; if (lb && lb !== 'Нова мітка') o.label = lb; return o; });
   const e = editorMapNow(C); let raw = null; try { raw = e && JSON.parse(localStorage.getItem(LIB_KEY(e.id))); } catch (er){}
   if (raw && Array.isArray(raw.shapes)){
     if (!(await confirmDialog(`Додати ${plural(st.length, 'мітку', 'мітки', 'міток')} як значки на мапу «${e.name || 'Без назви'}» у редакторі? Записи, нотатки й описи лишаться прив'язаними. Відкритий редактор у сусідній вкладці підхопить зміни сам.`, 'Додати'))) return;
-    if (!Array.isArray(raw.stamps)) raw.stamps = []; const have = new Set(raw.stamps.map(s => s.id)); for (const s of st) if (!have.has(s.id)) raw.stamps.push(s);
+    stampsToLayers(raw, st);
     try { localStorage.setItem(LIB_KEY(e.id), JSON.stringify(raw));
       const idx = JSON.parse(localStorage.getItem('suzerain-maps-v1:index') || '[]'), ie = idx.find(x => x.id === e.id); if (ie){ ie.updated = Date.now(); localStorage.setItem('suzerain-maps-v1:index', JSON.stringify(idx)); } }
     catch (er){ return toast('Не вдалося записати в редактор: ' + er.message); }
     applyImportedMap(normalizeMap(clone(raw)), {}, e.id); return; }
   // мапа не з бібліотеки цього сайту — файл, який відкривають у редакторі
-  const m = clone(C.map || {}); m.stamps = (m.stamps || []).filter(s => !st.some(x => x.id === s.id)).concat(st);
+  const m = clone(C.map || {}); stampsToLayers(m, st);
   downloadBlob(fileSafe(m.name || C.name) + '.json', new Blob([JSON.stringify(m)], {type: 'application/json'}));
   alertDialog('Мітки → редактор', '<p>Збережено файл мапи разом із мітками трекера. Відкрий його в редакторі («Відкрити файл»), а коли закінчиш — тут «Оновити мапу» → цю мапу з бібліотеки редактора. Мітки стануть значками мапи, і всі зв\'язки збережуться.</p><p class="hint">Наступного разу це буде один клік: трекер запам\'ятає, з якої мапи редактора її завантажено.</p>'); };
 

@@ -5,7 +5,7 @@
 
 const MV = {stage: null, cv: null, g: null, dpr: 1, s: .4, ox: 0, oy: 0, minS: .05, auto: true,
   img: null, hasMap: false, mapRef: undefined, mapKey: null, timer: null, raf: 0,
-  cache: new Map(), hover: null, ptrs: new Map(), drag: null, pinch: null, mode: 'view'};
+  cache: new Map(), hover: null, ptrs: new Map(), drag: null, pinch: null, mode: 'view', layer: 0 /* шар мапи, який зараз видно */};
 const HIDDEN_COL = '#7b3fc4';
 
 function mvInit(){
@@ -32,7 +32,7 @@ const mvToScreen = (x, y) => [x * MV.s + MV.ox, y * MV.s + MV.oy];
 function mvZoomAt(sx, sy, k){ const s2 = Math.max(MV.minS, Math.min(8, MV.s * k)); const [wx, wy] = mvToWorld(sx, sy); MV.s = s2; MV.ox = sx - wx * s2; MV.oy = sy - wy * s2; MV.auto = false; mvDraw(); }
 function mvZoomBy(k){ const r = MV.stage.getBoundingClientRect(); mvZoomAt(r.width / 2, (r.height - mvBottomPad()) / 2, k); }
 // Показати місце: наблизити (не віддаляючи без потреби) і поставити трохи лівіше центру, щоб справа влізло віконце.
-function mvFocus(id){ const b = elBox(V(), id); if (!b) return; const r = MV.stage.getBoundingClientRect(); const narrow = matchMedia('(max-width:860px)').matches;
+function mvFocus(id){ const b = elBox(V(), id); if (!b) return; mvSetLayer(elLayer(V(), id)); const r = MV.stage.getBoundingClientRect(); const narrow = matchMedia('(max-width:860px)').matches;
   const bw = Math.max(40, b[2] - b[0]), bh = Math.max(40, b[3] - b[1]); const fit = Math.min(r.width * .5 / bw, r.height * .5 / bh);
   MV.s = Math.max(MV.minS, Math.min(Math.max(MV.s, Math.min(fit, .7)), fit * 1.5, 8));
   const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2; MV.ox = (narrow ? r.width * .5 : r.width * .36) - cx * MV.s; MV.oy = (narrow ? r.height * .26 : (r.height - mvBottomPad()) * .45) - cy * MV.s;
@@ -40,16 +40,26 @@ function mvFocus(id){ const b = elBox(V(), id); if (!b) return; const r = MV.sta
 function mvCenterOn(x, y){ const r = MV.stage.getBoundingClientRect(); MV.ox = r.width / 2 - x * MV.s; MV.oy = (r.height - mvBottomPad()) / 2 - y * MV.s; MV.auto = false; mvDraw(); }
 
 // ---------- мапа й рендер ----------
+// data рендерера — копія мапи, де активний шар MV.layer (swapLayer з layers.js), кольори — з поправками гравця (lookColors, look.js).
 function mvSetMap(map){
   if (map === MV.mapRef) return; MV.mapRef = map;
-  const key = map ? strHash(JSON.stringify(map)) : 0; if (key === MV.mapKey) return; MV.mapKey = key;
+  if (!map || !mapLayerNums(map).includes(MV.layer)) MV.layer = 0;
+  const key = map ? strHash(JSON.stringify(map)) + '|' + MV.layer + '|' + lookKey() : 0; if (key === MV.mapKey) return; MV.mapKey = key;
   const sizeChanged = !map || !MV.hasMap || map.W !== W || map.H !== H;
-  data = map ? clone(map) : clone(window.DEFAULT_MAP); ensureIds();
+  data = map ? clone(map) : clone(window.DEFAULT_MAP);
+  if (map && (data.layer | 0)) normalizeMap(data);
+  ensureIds(); if (MV.layer) swapLayer(MV.layer);
+  if (map) data.layerColors = lookColors(map.layerColors);
   MV.hasMap = !!map; MV.img = MV.cache.get(key) || null; if (MV.hover && !elById(V(), MV.hover)) MV.hover = null;
-  if (sizeChanged || MV.auto) mvFit(); if (MV.img) mvDraw(); else mvRender(); }
+  if (sizeChanged || MV.auto) mvFit(); if (MV.img) mvDraw(); else mvRender(); renderLayerBar(); }
+// Перейти на шар n: мапа перемальовується (зображення кешуються), вибране з іншого шару знімається.
+function mvSetLayer(n){ n = n | 0; if (n === MV.layer) return; MV.layer = n; MV.mapRef = undefined; MV.hover = null;
+  if (T.sel && elLayer(V(), T.sel) !== n){ T.sel = null; renderPop(); }
+  mvSetMap(V() && V().map); renderLayerBar(); renderLook(); mvDraw(); }
+const onLayer = o => ((o && o.layer) | 0) === MV.layer;
 function mvRender(){ clearTimeout(MV.timer); const busy = $('#busy'); if (!MV.hasMap){ busy.style.display = 'none'; mvDraw(); return; }
   busy.style.display = 'block';
-  MV.timer = setTimeout(() => requestAnimationFrame(() => { try { MV.img = renderMap(1); MV.cache.set(MV.mapKey, MV.img); while (MV.cache.size > 3) MV.cache.delete(MV.cache.keys().next().value); } catch (e){ console.error(e); toast('Не вдалося намалювати мапу: ' + e.message); } busy.style.display = 'none'; mvDraw(); }), 40); }
+  MV.timer = setTimeout(() => requestAnimationFrame(() => { try { MV.img = renderLayered(1); MV.cache.set(MV.mapKey, MV.img); while (MV.cache.size > 3) MV.cache.delete(MV.cache.keys().next().value); } catch (e){ console.error(e); toast('Не вдалося намалювати мапу: ' + e.message); } busy.style.display = 'none'; mvDraw(); }), 40); }
 
 function mvDraw(){ if (MV.raf) return; MV.raf = requestAnimationFrame(() => { MV.raf = 0; mvPaint(); }); }
 function mvPaint(){
@@ -75,7 +85,7 @@ function mvHatch(g, px){ if (!hatchPat){ const c = document.createElement('canva
   try { hatchPat.setTransform(new DOMMatrix().scale(px)); } catch (e){} return hatchPat; }
 function mvHiddenMarks(g, px, v){
   g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
-  for (const id in T.C.vis){ if (!T.C.vis[id].hidden) continue; const e = elById(v, id); if (!e) continue;
+  for (const id in T.C.vis){ if (!T.C.vis[id].hidden) continue; const e = elById(v, id); if (!e || e.n !== MV.layer) continue;
     if (e.t === 'shape'){ const s = e.o, pts = shapePts(s), closed = s.shape !== 'line'; if (!pts || pts.length < 2) continue; const path = pathOf(pts, closed);
       if (closed){ g.fillStyle = mvHatch(g, px); g.fill(path); }
       g.setLineDash([7 * px, 5 * px]); g.strokeStyle = HIDDEN_COL; g.lineWidth = (closed ? 1.8 : 3) * px; g.globalAlpha = .9; g.stroke(path); g.setLineDash([]); g.globalAlpha = 1; }
@@ -86,7 +96,7 @@ function mvHiddenMarks(g, px, v){
   g.restore(); }
 // ---------- важливі / неважливі місця (режим майстра) ----------
 // Місця, які гравець узагалі міг би вибрати: мітки, штампи (крім рози вітрів), написи, поселення, назване чи описане.
-function placeIds(v){ const m = mapOf(v), refs = refIds(v), out = [];
+function placeIds(v){ const m = mapAll(mapOf(v)), refs = refIds(v), out = [];
   for (const p of v.pins || []) out.push(p.id);
   for (const s of m.stamps || []) if (s.type !== 'compass') out.push(s.id);
   for (const t of m.texts || []) out.push(t.id);
@@ -95,7 +105,7 @@ function placeIds(v){ const m = mapOf(v), refs = refIds(v), out = [];
 function setMinor(id, on){ const C = T.C; if (!C.minor) C.minor = {}; if (on) C.minor[id] = true; else delete C.minor[id]; }
 function minorStats(){ const ids = placeIds(T.C); return {all: ids.length, imp: ids.filter(id => !isMinor(T.C, id)).length}; }
 function mvMinorMarks(g, px, v){ g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
-  for (const id of placeIds(v)){ const e = elById(v, id); if (!e) continue; const minor = isMinor(v, id), col = minor ? 'rgba(90,80,70,.75)' : '#b8860b';
+  for (const id of placeIds(v)){ const e = elById(v, id); if (!e || e.n !== MV.layer) continue; const minor = isMinor(v, id), col = minor ? 'rgba(90,80,70,.75)' : '#b8860b';
     if (e.t === 'shape'){ const pts = shapePts(e.o), closed = e.o.shape !== 'line'; if (!pts || pts.length < 2) continue; const path = pathOf(pts, closed);
       if (minor && closed){ g.fillStyle = 'rgba(120,110,100,.28)'; g.fill(path); }
       g.setLineDash(minor ? [4 * px, 4 * px] : []); g.strokeStyle = col; g.lineWidth = (minor ? 1.5 : 2.6) * px; g.stroke(path); g.setLineDash([]); }
@@ -104,7 +114,7 @@ function mvMinorMarks(g, px, v){ g.save(); g.lineJoin = 'round'; g.lineCap = 'ro
       g.setLineDash(minor ? [4 * px, 3 * px] : []); g.strokeStyle = col; g.lineWidth = (minor ? 1.5 : 2.6) * px; g.stroke(); g.setLineDash([]); } }
   g.restore(); }
 function mvPins(g, px, v, dmv){
-  for (const p of v.pins || []){ const hid = dmv && p.hidden; const st = pinStamp(p); if (hid) g.globalAlpha = .45;
+  for (const p of v.pins || []){ if (!onLayer(p)) continue; const hid = dmv && p.hidden; const st = pinStamp(p); if (hid) g.globalAlpha = .45;
     try { drawStamp(g, st); } catch (e){ console.error(e); } g.globalAlpha = 1;
     if (hid){ const b = stampBox(st); g.save(); g.setLineDash([6 * px, 4 * px]); g.strokeStyle = HIDDEN_COL; g.lineWidth = 1.8 * px; g.beginPath(); g.arc(p.x, p.y, (b[2] - b[0]) / 2, 0, Math.PI * 2); g.stroke(); g.restore(); } } }
 function mvPolyPath(pts){ const p = new Path2D(); pts.forEach((t, i) => i ? p.lineTo(t.x, t.y) : p.moveTo(t.x, t.y)); return p; }
@@ -114,21 +124,29 @@ function mvToken(g, x, y, px, col, name){ const r = 12 * px; g.save();
   g.beginPath(); g.arc(x, y, r + 3 * px, 0, Math.PI * 2); g.fillStyle = 'rgba(239,226,189,.92)'; g.fill();
   g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = col; g.fill(); g.lineWidth = 1.6 * px; g.strokeStyle = INK; g.stroke();
   g.fillStyle = '#fff'; g.font = `600 ${13 * px}px Inter, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText((String(name || '?').trim()[0] || '?').toUpperCase(), x, y + .6 * px); g.restore(); }
+// Маршрут на шарах: відрізок, обидва кінці якого на поточному шарі, — як завжди; решта (інші шари й переходи між ними) —
+// напівпрозоро, якщо в «Вигляді мапи» ввімкнено «Маршрут з інших шарів», інакше не малюється.
+const GHOST_A = .3;
 function mvTrack(g, px, v){
-  const day = T.day, edit = MV.mode === 'route' && isDM();
+  const day = T.day, edit = MV.mode === 'route' && isDM(), ghost = lookGet().ghost !== false;
+  const segA = (a, b) => onLayer(a) && onLayer(b) ? 1 : ghost ? GHOST_A : 0, ptA = t => onLayer(t) ? 1 : ghost ? GHOST_A : 0;
+  // відрізки поспіль з тією ж прозорістю — одна лінія (щоб пунктир ішов рівно)
+  const runs = pts => { const out = []; for (let i = 1; i < pts.length; i++){ const a = segA(pts[i - 1], pts[i]); if (!a) continue; const r = out[out.length - 1];
+    if (r && r.a === a && r.end === i - 1){ r.pts.push(pts[i]); r.end = i; } else out.push({a, pts: [pts[i - 1], pts[i]], end: i}); } return out; };
   (v.parties || []).forEach((party, pi) => {
     const pts = partyPts(v, party.id); if (!pts.length) return; const col = party.color || PARTY_COLORS[pi % PARTY_COLORS.length];
     const past = pts.filter(t => t.day <= day); g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
-    if (edit && pts.length > past.length){ g.globalAlpha = .4; g.strokeStyle = col; g.lineWidth = 2 * px; g.setLineDash([3 * px, 5 * px]); g.stroke(mvPolyPath(pts.slice(Math.max(0, past.length - 1)))); g.setLineDash([]); g.globalAlpha = 1; }
-    if (past.length > 1){ const path = mvPolyPath(past); g.strokeStyle = 'rgba(239,226,189,.85)'; g.lineWidth = 6.5 * px; g.stroke(path);
+    if (edit && pts.length > past.length) for (const r of runs(pts.slice(Math.max(0, past.length - 1)))){ g.globalAlpha = .4 * r.a; g.strokeStyle = col; g.lineWidth = 2 * px; g.setLineDash([3 * px, 5 * px]); g.stroke(mvPolyPath(r.pts)); g.setLineDash([]); g.globalAlpha = 1; }
+    for (const r of runs(past)){ const path = mvPolyPath(r.pts); g.globalAlpha = r.a; g.strokeStyle = 'rgba(239,226,189,.85)'; g.lineWidth = 6.5 * px; g.stroke(path);
       g.strokeStyle = col; g.lineWidth = 2.8 * px; g.setLineDash([10 * px, 6 * px]); g.stroke(path); g.setLineDash([]);
-      for (let i = 1; i < past.length; i++){ const a = past[i - 1], b = past[i]; if (Math.hypot(b.x - a.x, b.y - a.y) / px < 70) continue; mvArrow(g, (a.x + b.x) / 2, (a.y + b.y) / 2, Math.atan2(b.y - a.y, b.x - a.x), px, col); } }
+      if (r.a === 1) for (let i = 1; i < r.pts.length; i++){ const a = r.pts[i - 1], b = r.pts[i]; if (Math.hypot(b.x - a.x, b.y - a.y) / px < 70) continue; mvArrow(g, (a.x + b.x) / 2, (a.y + b.y) / 2, Math.atan2(b.y - a.y, b.x - a.x), px, col); }
+      g.globalAlpha = 1; }
     const last = past[past.length - 1];
-    for (const t of (edit ? pts : past)){ if (t === last) continue; g.globalAlpha = t.day > day ? .45 : 1; g.beginPath(); g.arc(t.x, t.y, (edit ? 5.5 : 3.6) * px, 0, Math.PI * 2); g.fillStyle = col; g.fill(); g.lineWidth = 1.6 * px; g.strokeStyle = '#efe2bd'; g.stroke(); g.globalAlpha = 1; }
-    if (last) mvToken(g, last.x + pi * 5 * px, last.y - pi * 5 * px, px, col, party.name);
+    for (const t of (edit ? pts : past)){ if (t === last) continue; const a = ptA(t); if (!a) continue; g.globalAlpha = (t.day > day ? .45 : 1) * a; g.beginPath(); g.arc(t.x, t.y, (edit ? 5.5 : 3.6) * px, 0, Math.PI * 2); g.fillStyle = col; g.fill(); g.lineWidth = 1.6 * px; g.strokeStyle = '#efe2bd'; g.stroke(); g.globalAlpha = 1; }
+    if (last && ptA(last)){ g.globalAlpha = onLayer(last) ? 1 : .5; mvToken(g, last.x + pi * 5 * px, last.y - pi * 5 * px, px, col, party.name); g.globalAlpha = 1; }
     g.restore(); }); }
 function mvOutline(g, px, id, sel){
-  const v = V(), e = elById(v, id); if (!e) return; g.save(); g.lineJoin = 'round'; const col = sel ? '#d39a4a' : 'rgba(211,154,74,.75)';
+  const v = V(), e = elById(v, id); if (!e || e.n !== MV.layer) return; g.save(); g.lineJoin = 'round'; const col = sel ? '#d39a4a' : 'rgba(211,154,74,.75)';
   if (e.t === 'shape'){ const pts = shapePts(e.o), closed = e.o.shape !== 'line'; if (pts && pts.length > 1){ const path = pathOf(pts, closed);
       g.strokeStyle = 'rgba(28,25,21,.55)'; g.lineWidth = (sel ? 5.5 : 4) * px; g.stroke(path); g.strokeStyle = col; g.lineWidth = (sel ? 2.6 : 1.7) * px; g.stroke(path); } }
   else { const b = elBox(v, id); g.strokeStyle = col; g.lineWidth = (sel ? 2.6 : 1.7) * px; g.setLineDash(sel ? [] : [5 * px, 4 * px]);
@@ -143,7 +161,7 @@ function mvHit(x, y){
   const v = V(), px = 1 / MV.s, dmv = isDM() && !T.pov; let refs = null; const rich = id => hasLocInfo(v, id) || (refs || (refs = refIds(v))).has(id);
   const off = (t, o) => dmv && !o.label && !rich(o.id) && !canPick(T.C, pickKey({t, o}));   // вид вимкнено в «Що вибирається кліком»
   const mn = id => !dmv && isMinor(v, id);   // неважливе гравцям не вибирається
-  const pins = v.pins || []; for (let i = pins.length - 1; i >= 0; i--){ const p = pins[i]; if (mn(p.id)) continue; if (Math.hypot(x - p.x, y - p.y) <= Math.max((p.size || 30) * .55, 12 * px)) return p.id; }
+  const pins = v.pins || []; for (let i = pins.length - 1; i >= 0; i--){ const p = pins[i]; if (mn(p.id) || !onLayer(p)) continue; if (Math.hypot(x - p.x, y - p.y) <= Math.max((p.size || 30) * .55, 12 * px)) return p.id; }
   const st = data.stamps || []; for (let i = st.length - 1; i >= 0; i--){ const s = st[i]; if (s.type === 'compass' || off('stamp', s) || mn(s.id)) continue; if (Math.hypot(x - s.x, y - s.y) <= Math.max(s.size * .5, 10 * px)) return s.id; }
   const tx = data.texts || []; for (let i = tx.length - 1; i >= 0; i--){ const t = tx[i]; if (off('text', t) || mn(t.id)) continue; if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) return t.id; }
   let best = null, bd = Infinity;
@@ -158,7 +176,7 @@ function mvHit(x, y){
 // Точка маршруту «прилипає» лише до справжніх місць, а не до безіменного лісу чи снігу.
 function mvSnapPlace(x, y){ const id = mvHit(x, y), v = V(), e = elById(v, id); if (!e) return null;
   const ok = e.t === 'pin' || (e.t === 'stamp' && e.o.type !== 'compass') || elNamed(v, id) || (e.t === 'shape' && ['vill', 'town', 'fort'].includes(e.o.kind)); return ok ? id : null; }
-function mvHitTrack(sx, sy){ let best = null, bd = 12; for (const t of T.C.track){ const [x, y] = mvToScreen(t.x, t.y); const d = Math.hypot(x - sx, y - sy); if (d < bd){ bd = d; best = t; } } return best; }
+function mvHitTrack(sx, sy){ let best = null, bd = 12; for (const t of T.C.track){ if (!onLayer(t)) continue; const [x, y] = mvToScreen(t.x, t.y); const d = Math.hypot(x - sx, y - sy); if (d < bd){ bd = d; best = t; } } return best; }
 
 function mvDown(e){
   try { MV.cv.setPointerCapture(e.pointerId); } catch (er){}

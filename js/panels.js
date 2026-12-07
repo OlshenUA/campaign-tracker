@@ -86,7 +86,7 @@ function locCard(id){
   return h; }
 function renderPop(){ const pop = $('#pop'); if (!T.sel || !elById(V(), T.sel)){ pop.hidden = true; if (T.sel && !elById(V(), T.sel)) T.sel = null; return; }
   const st = pop.scrollTop; pop.innerHTML = locCard(T.sel); pop.hidden = false; pop.scrollTop = st; mvPlacePop(); }
-function selectLoc(id, focus){ const changedSel = id !== T.sel; T.sel = id || null; if (focus && id) mvFocus(id); renderPop(); if (changedSel) $('#pop').scrollTop = 0; mvDraw();
+function selectLoc(id, focus){ if (id && elById(V(), id)) mvSetLayer(elLayer(V(), id)); const changedSel = id !== T.sel; T.sel = id || null; if (focus && id) mvFocus(id); renderPop(); if (changedSel) $('#pop').scrollTop = 0; mvDraw();
   if (T.tab === 'notes') renderTab(); }
 // Місце з вікна (журнал, досьє, аркуш) — його досьє з поверненням назад; з панелі — віконце на мапі.
 ACT.loc = (d, el) => { if (el && el.closest('#viewer') && T.view){ const w = T.view, back = w.t === 'dossier' || w.t === 'doc' || w.t === 'img' ? w.back : w; openView({t: 'dossier', id: d.id, back}); return; }
@@ -155,7 +155,7 @@ function tabParty(){
     h += pts.length ? '<div class="list">' + pts.map(t => `<div class="li ${t.day > T.day ? 'later' : ''}" style="${t.day > T.day ? 'opacity:.5' : ''}"><button class="link sub" data-act="goPoint" data-id="${t.id}">${esc(fmtDay(v, t.day, true))}</button><button class="grow link" style="text-decoration:none" data-act="goPoint" data-id="${t.id}">${esc(pointName(v, t))}${t.note ? ' — <span class="muted">' + esc(t.note) + '</span>' : ''}</button>${dmv ? `<button class="btn small" data-act="editPoint" data-id="${t.id}" title="Змінити точку">✎</button>` : ''}</div>`).join('') + '</div>'
       : `<p class="hint">Маршрут порожній.</p>`; }
   return h; }
-ACT.goPoint = d => { const t = (V().track || []).find(x => x.id === d.id); if (!t) return; setDay(t.day); if (t.loc && elById(V(), t.loc)) selectLoc(t.loc, true); else mvCenterOn(t.x, t.y); };
+ACT.goPoint = d => { const t = (V().track || []).find(x => x.id === d.id); if (!t) return; setDay(t.day); mvSetLayer(t.layer); if (t.loc && elById(V(), t.loc)) selectLoc(t.loc, true); else mvCenterOn(t.x, t.y); };
 
 // ---------- видимість (майстер) ----------
 const VIS_GROUPS = [
@@ -166,7 +166,7 @@ const VIS_GROUPS = [
   ['nature', 'Ліси, гори, ландшафт', e => e.t === 'shape' && ['forest', 'mountain', 'terrain', 'marsh'].includes(e.o.kind), false],
   ['water', 'Суша й озера', e => e.t === 'shape' && ['land', 'lake'].includes(e.o.kind), false],
 ];
-function visItems(){ const C = T.C, m = mapOf(C), out = [];
+function visItems(){ const C = T.C, m = mapAll(mapOf(C)), out = [];
   for (const p of C.pins) out.push({t: 'pin', o: p}); for (const s of m.stamps || []) out.push({t: 'stamp', o: s}); for (const s of m.texts || []) out.push({t: 'text', o: s});
   for (const s of m.shapes || []) if (s.kind !== 'region') out.push({t: 'shape', o: s}); return out; }
 function tabVis(){
@@ -228,7 +228,7 @@ function tabCamp(){
     <h2>Сховище</h2>
     <p class="hint">${store.kind === 'firebase' ? 'Firebase: зміни одразу бачать усі в кімнаті.' : '<b>Локальний режим</b>: кампанія лише в цьому браузері. Щоб гравці бачили її зі своїх пристроїв, підключи Firebase (див. SETUP.md у репозиторії).'}</p>`; }
 function pickHtml(C){
-  const v = C, m = C.map, cnt = new Map(), add = (t, o) => { const k = pickKey({t, o}); if (k) cnt.set(k, (cnt.get(k) || 0) + 1); };
+  const v = C, m = mapAll(C.map), cnt = new Map(), add = (t, o) => { const k = pickKey({t, o}); if (k) cnt.set(k, (cnt.get(k) || 0) + 1); };
   for (const s of m.shapes || []) add('shape', s); for (const s of m.stamps || []) add('stamp', s); for (const t of m.texts || []) add('text', t);
   const keys = [...cnt.keys()].sort((a, b) => collator.compare(pickName(a), pickName(b)));
   return `<details class="pickset" ${T.pickOpen ? 'open' : ''}><summary>Що вибирається кліком на мапі</summary>

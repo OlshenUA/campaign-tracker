@@ -19,14 +19,14 @@ function newCampaign(name){
     vis: {},            // id елемента мапи → {hidden: true}
     pick: {},           // що майстер вибирає кліком на мапі: ключ виду (pickKey) → true/false; типово — PICK_OFF
     locs: {},           // id місця → {title, text, secret}: опис місця поверх мапи
-    pins: [],           // мітки трекера: {id, x, y, type, size, label, hidden}. «Мітки → редактор» робить їх штампами мапи з тим самим id
+    pins: [],           // мітки трекера: {id, x, y, type, size, label, layer /* шар мапи; немає — земля */, hidden}. «Мітки → редактор» робить їх штампами мапи з тим самим id
     minor: {},          // id місця → true: неважливе (гравці його не вибирають, його немає в списках місць). Видно гравцям
     mapSrc: null,       // звідки мапа: {lib: id у бібліотеці редактора (localStorage того ж сайту), updated} — для «Оновити з редактора»
     calendar: cal,
     now: dateToDay(cal, 66, 0, 1),     // «сьогодні» в грі: 1 Лихоночі 66 ЕР
     chars: [],          // {id, name, player, color, text, img /* портрет: assets/… */, secret, hidden}
     parties: [{id: 'g1', name: 'Загін', color: PARTY_COLORS[0]}],
-    track: [],          // точки маршруту: {id, party, day, seq, x, y, loc, note}
+    track: [],          // точки маршруту: {id, party, day, seq, x, y, layer /* шар мапи; немає — земля */, loc, note}
     sessions: [],       // {id, n, title, real, text, secret}
     entries: [],        // журнал: {id, day, seq /* порядок у межах дня */, session, title, text, locs[], chars[], docs[], hidden, secret}
     docs: [],           // роздатки: {id, title, type:'text'|'image', text, file, src, day, session, loc, hidden, secret}
@@ -50,22 +50,45 @@ function migrateCampaign(C){
   for (const k in d){ if (C[k] === undefined || C[k] === null && k !== 'map') C[k] = d[k]; }
   for (const k of ['pins', 'chars', 'parties', 'track', 'sessions', 'entries', 'docs', 'lore', 'news', 'status']) if (!Array.isArray(C[k])) C[k] = [];
   for (const k of ['vis', 'locs', 'pick']) if (!C[k] || typeof C[k] !== 'object' || Array.isArray(C[k])) C[k] = {};
+  if (C.map && Array.isArray(C.map.shapes) && (C.map.layer | 0)) normalizeMap(C.map);
   if (!C.parties.length) C.parties.push({id: 'g1', name: 'Загін', color: PARTY_COLORS[0]});
   for (const e of C.entries){ if (!Array.isArray(e.locs)) e.locs = []; if (!Array.isArray(e.chars)) e.chars = []; if (!Array.isArray(e.docs)) e.docs = []; }
   C.v = CAMPAIGN_V; return C;
 }
 
 // Мапа з редактора: масиви на місці, у кожного елемента є id (s… — фігури, d… — штампи й тексти).
+// Шари (як у редакторі): земля (шар 0) завжди лежить у shapes/stamps/texts, решта — у layers[n] = {shapes, stamps, texts}
+// (n > 0 — летючі острови, n < 0 — підземелля). Редактор зберігає активним той шар, де зупинився, тож тут повертаємо землю на місце.
 function normalizeMap(m){
   if (!m || !Array.isArray(m.shapes)) throw new Error('Це не мапа редактора: немає shapes');
-  if (typeof migrateNature === 'function') migrateNature(m);
   if (!Array.isArray(m.stamps)) m.stamps = []; if (!Array.isArray(m.texts)) m.texts = [];
+  if (!m.layers || typeof m.layers !== 'object' || Array.isArray(m.layers)) m.layers = {};
+  const cur = m.layer | 0;
+  if (cur){ m.layers[cur] = {shapes: m.shapes, stamps: m.stamps, texts: m.texts}; const g = m.layers[0] || {}; delete m.layers[0]; m.shapes = g.shapes || []; m.stamps = g.stamps || []; m.texts = g.texts || []; }
+  m.layer = 0;
+  for (const k of Object.keys(m.layers)){ const o = m.layers[k];
+    if (!o || !Number.isInteger(+k) || +k === 0){ delete m.layers[k]; continue; }
+    for (const a of ['shapes', 'stamps', 'texts']) if (!Array.isArray(o[a])) o[a] = [];
+    if (!o.shapes.length && !o.stamps.length && !o.texts.length) delete m.layers[k]; }
+  if (!Object.keys(m.layers).length) delete m.layers;
+  if (typeof migrateNature === 'function') migrateNature(m);
+  const L = mapLayerNums(m).map(k => mapLayer(m, k));
   let n = 1; const num = id => +String(id || '').slice(1) || 0;
-  for (const o of m.shapes.concat(m.stamps, m.texts)) n = Math.max(n, num(o.id) + 1);
-  for (const s of m.shapes) if (!s.id) s.id = 's' + (n++);
-  for (const o of m.stamps.concat(m.texts)) if (!o.id) o.id = 'd' + (n++);
+  for (const l of L) for (const o of l.shapes.concat(l.stamps, l.texts)) n = Math.max(n, num(o.id) + 1);
+  for (const l of L){ for (const s of l.shapes) if (!s.id) s.id = 's' + (n++); for (const o of l.stamps.concat(l.texts)) if (!o.id) o.id = 'd' + (n++); }
   m.W = Math.round(m.W || 3200); m.H = Math.round(m.H || 1513); return m;
 }
+function mapLayerNums(m){ const s = new Set([0]); for (const k of Object.keys((m && m.layers) || {})) if (Number.isInteger(+k)) s.add(+k); return [...s].sort((a, b) => b - a); }
+function mapLayer(m, n){ if (!m) return {shapes: [], stamps: [], texts: []}; if (!n) return {shapes: m.shapes || [], stamps: m.stamps || [], texts: m.texts || []};
+  const o = m.layers && m.layers[n]; return {shapes: (o && o.shapes) || [], stamps: (o && o.stamps) || [], texts: (o && o.texts) || []}; }
+// Усі елементи всіх шарів одним списком + шар кожного id. Кешується за посиланням на мапу (мапу міняють цілою копією).
+const MAP_ALL = new WeakMap();
+function mapAll(m){ if (!m) return {shapes: [], stamps: [], texts: [], lay: new Map()}; let a = MAP_ALL.get(m); if (a) return a;
+  a = {shapes: [], stamps: [], texts: [], lay: new Map()};
+  for (const n of mapLayerNums(m)){ const l = mapLayer(m, n); for (const k of ['shapes', 'stamps', 'texts']) for (const o of l[k]){ a[k].push(o); a.lay.set(o.id, n); } }
+  MAP_ALL.set(m, a); return a; }
+// шар місця: мітка — свій layer, елемент мапи — шар, де він лежить
+function elLayer(v, id){ if (!id || !v) return 0; const p = (v.pins || []).find(x => x.id === id); if (p) return p.layer | 0; return mapAll(mapOf(v)).lay.get(id) || 0; }
 
 // ================= що бачать гравці =================
 function stripSecrets(v){
@@ -76,7 +99,10 @@ function stripSecrets(v){
 function elHidden(C, id){ if (!id || !C) return false; const p = (C.pins || []).find(x => x.id === id); if (p) return !!p.hidden; return !!(C.vis && C.vis[id] && C.vis[id].hidden); }
 function setElHidden(C, id, h){ const p = C.pins.find(x => x.id === id); if (p){ p.hidden = !!h; return; } if (h) C.vis[id] = {hidden: true}; else delete C.vis[id]; }
 function publicMap(C){ const m = C.map, keep = o => !elHidden(C, o.id), o = {};
-  for (const k in m){ if (k === 'shapes' || k === 'stamps' || k === 'texts') o[k] = (m[k] || []).filter(keep); else if (k !== 'exportRect') o[k] = m[k]; }
+  for (const k in m){ if (k === 'shapes' || k === 'stamps' || k === 'texts') o[k] = (m[k] || []).filter(keep);
+    else if (k === 'layers'){ o.layers = {};   // шар, де все приховано, гравцям не показується зовсім
+      for (const n in m.layers){ const l = mapLayer(m, +n), p = {shapes: l.shapes.filter(keep), stamps: l.stamps.filter(keep), texts: l.texts.filter(keep)}; if (p.shapes.length || p.stamps.length || p.texts.length) o.layers[n] = p; } }
+    else if (k !== 'exportRect') o[k] = m[k]; }
   return o; }
 function derivePublic(C){
   const P = {};
@@ -94,13 +120,14 @@ function docFileIds(docs){ return (docs || []).filter(d => d.type === 'image' &&
 function mapOf(v){ return (v && v.map) || {shapes: [], stamps: [], texts: []}; }
 function elById(v, id){
   if (!id || !v) return null;
-  const m = mapOf(v); let o = (v.pins || []).find(p => p.id === id); if (o) return {t: 'pin', o};
-  if ((o = (m.shapes || []).find(s => s.id === id))) return {t: 'shape', o};
-  if ((o = (m.stamps || []).find(s => s.id === id))) return {t: 'stamp', o};
-  if ((o = (m.texts || []).find(s => s.id === id))) return {t: 'text', o};
+  const a = mapAll(mapOf(v)); let o = (v.pins || []).find(p => p.id === id); if (o) return {t: 'pin', o, n: o.layer | 0};
+  if ((o = a.shapes.find(s => s.id === id))) return {t: 'shape', o, n: a.lay.get(id) || 0};
+  if ((o = a.stamps.find(s => s.id === id))) return {t: 'stamp', o, n: a.lay.get(id) || 0};
+  if ((o = a.texts.find(s => s.id === id))) return {t: 'text', o, n: a.lay.get(id) || 0};
   return null;
 }
-function elKind(e){
+function elKind(e){ const k = elKind0(e); return e && e.n ? k + ' · ' + layerName(e.n) : k; }
+function elKind0(e){
   if (!e) return ''; const o = e.o;
   if (e.t === 'pin') return 'Мітка' + (STAMPS[o.type] && o.type !== 'poi' ? ' · ' + STAMPS[o.type].name : '');
   if (e.t === 'stamp') return (STAMPS[o.type] || {}).name || 'Штамп';
@@ -143,7 +170,7 @@ const isMinor = (v, id) => !!(v && v.minor && v.minor[id]);
 function locOptions(v, extraId){
   const out = [], seen = new Set(); const add = id => { if (seen.has(id) || !elById(v, id) || (isMinor(v, id) && id !== extraId)) return; seen.add(id); out.push({id, name: elName(v, id), kind: elKind(elById(v, id))}); };
   for (const p of v.pins || []) add(p.id);
-  const m = mapOf(v); for (const o of (m.stamps || []).concat(m.texts || [], m.shapes || [])) if (o.type !== 'compass' && elNamed(v, o.id)) add(o.id);
+  const m = mapAll(mapOf(v)); for (const o of m.stamps.concat(m.texts, m.shapes)) if (o.type !== 'compass' && elNamed(v, o.id)) add(o.id);
   for (const id in v.locs || {}) add(id);
   if (extraId) add(extraId);
   return out.sort((a, b) => collator.compare(a.name, b.name));

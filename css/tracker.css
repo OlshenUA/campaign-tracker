@@ -650,3 +650,35 @@ h3.lore-t .btn{margin-left:auto}
 .task-reward small{color:var(--ink2);font-size:12.5px}
 .task-reward .md p{margin:2px 0 0}
 .task-reward.pending{border-left-style:dashed;opacity:.8}
+/* Шари мапи (перемикач ліворуч від масштабу) і «Вигляд мапи» (шестерня) */
+.layerbox{position:absolute;right:58px;bottom:14px;z-index:3;display:flex;align-items:center;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:3px;box-shadow:0 2px 8px rgba(40,25,10,.35)}
+.layerbox[hidden]{display:none}
+.layerbox > .btn{min-height:30px;padding:0 8px;font-size:13px}
+.layerbox .laycur{min-width:118px;font:400 15px Kurale,serif}
+.layerbox.sky .laycur{color:#1f4e8a}
+.layerbox.under .laycur{color:#6a3a14}
+.layerbox .laylist{position:absolute;right:0;bottom:calc(100% + 6px);display:flex;flex-direction:column;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px;box-shadow:0 6px 18px rgba(40,25,10,.35);min-width:160px}
+.layerbox .laylist .btn{justify-content:flex-start;text-align:left;font:400 15px Kurale,serif}
+.layerbox .laylist .btn.on{background:rgba(138,28,28,.1);color:var(--accent)}
+.zoombox .lookbtn{font-size:17px;margin-top:6px}
+.lookpanel{position:absolute;right:58px;bottom:14px;z-index:6;width:min(330px,calc(100% - 80px));max-height:calc(100% - 30px);overflow:auto;background:var(--panel);border:1px solid #8a6a3a;border-radius:4px;box-shadow:var(--sheet),0 10px 28px rgba(30,18,6,.45);padding:10px 12px 12px}
+.lookpanel[hidden]{display:none}
+.lk-head{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+.lk-head b{font:400 18px Kurale,serif}
+.lk-head small{color:var(--ink2);flex:1}
+.lk-row{margin:8px 0 10px}
+.lk-row > b{display:block;font:400 15px Kurale,serif;margin-bottom:4px}
+.lk-sw{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.lk-c{width:28px;height:28px;border-radius:4px;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(42,27,14,.35);cursor:pointer;padding:0}
+.lk-c[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 2px var(--panel2) inset}
+.lk-sw input[type=color]{width:34px;height:30px;padding:1px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;cursor:pointer}
+.lk-sw .btn[aria-pressed="true"]{outline:2px solid var(--ink2)}
+.lk-a{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--ink2)}
+.lk-a input{flex:1;accent-color:var(--accent)}
+.lk-foot{margin:4px 0 8px}
+.lookpanel .check{font-size:14px}
+@media (max-width:860px){
+  .zoombox{display:flex} .zoombox > .btn:not(.lookbtn){display:none}
+  .layerbox{right:10px;bottom:62px} .layerbox > .btn:not(.laycur){display:none} .layerbox .laycur{min-width:0}
+  .lookpanel{right:10px;bottom:10px;width:calc(100% - 20px)}
+}

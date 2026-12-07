@@ -5,7 +5,7 @@ function layer(w, h){ const c = document.createElement('canvas'); c.width = w; c
 
 function buildGeometry(){
   const seed = data.seed | 0;
-  const lands = [], lakes = [], rivers = [], mts = [], fos = [], ter = [], set = [], routes = [], stains = [];
+  const lands = [], lakes = [], rivers = [], mts = [], fos = [], ter = [], set = [], routes = [], stains = [], rifts = [];
   for (const s of data.shapes){
     if (s.kind === 'land' || s.kind === 'lake'){
       let p = shapePts(s); if (p.length < 3) continue;
@@ -13,6 +13,7 @@ function buildGeometry(){
       const rough = roughen(smooth, true, s.kind === 'land' ? 6.5 : 4, seed + 11, 3);
       (s.kind === 'land' ? lands : lakes).push({s, raw: p, rough, bb: bbox(rough)});
     } else if (s.kind === 'stain'){ stains.push(s);
+    } else if (s.kind === 'rift'){ const r = riftGeo(s, seed); if (r) rifts.push(r); // rifts.js
     } else if (ROUTE_KINDS.includes(s.kind)){ if (s.pts.length < 2) continue; routes.push({s, pts: roughen(chaikin(s.pts, 3, false), false, .7, seed + 41, 5)});
     } else if (s.kind === 'river'){
       if (s.pts.length < 2) continue;
@@ -20,7 +21,7 @@ function buildGeometry(){
       rivers.push({s, pts: rough});
     } else if (s.kind === 'mountain') mts.push(s); else if (s.kind === 'forest') fos.push(s); else if (s.kind === 'terrain') ter.push(s); else if (s.kind === 'vill' || s.kind === 'town' || s.kind === 'fort') set.push(s);
   }
-  return {lands, lakes, rivers, mts, fos, ter, set, routes, stains};
+  return {lands, lakes, rivers, mts, fos, ter, set, routes, stains, rifts};
 }
 
 const WIDE = 4.5;
@@ -52,18 +53,19 @@ function buildField(geo){
   return d;
 }
 
-function placeGlyphs(geo, dist){
+function placeGlyphs(geo, dist, mode){
   const seed = data.seed | 0; const st = data.settings || {};
   const occ = new Uint8Array(FW * FH);
   const landAt = (x, y, m) => { const fx = (x / FS) | 0, fy = (y / FS) | 0; if (fx < 0 || fy < 0 || fx >= FW || fy >= FH) return false; return dist[fy*FW + fx] >= (m || 0.01); };
   const mark = (x, y, r) => { const fx = (x / FS) | 0, fy = (y / FS) | 0, rr = Math.ceil(r / FS); for (let yy = fy - rr; yy <= fy; yy++) for (let xx = fx - rr; xx <= fx + rr; xx++) if (xx >= 0 && yy >= 0 && xx < FW && yy < FH) occ[yy*FW + xx] = 1; };
   const free = (x, y, r) => { const fx = (x / FS) | 0, fy = (y / FS) | 0, rr = Math.ceil(r / FS); for (let yy = fy - rr; yy <= fy; yy++) for (let xx = fx - rr; xx <= fx + rr; xx++) if (xx >= 0 && yy >= 0 && xx < FW && yy < FH && occ[yy*FW + xx]) return false; return true; };
   const mS = new Uint8Array(FW*FH), mD = new Uint8Array(FW*FH), mR = new Uint8Array(FW*FH);
-  for (const st of data.stamps || []){ if (st.clear === false) continue; const b = stampBox(st); const r = (b[2] - b[0]) / 2 * .85; for (let yy = st.y - r; yy <= st.y + r + 14; yy += FS) for (let xx = st.x - r; xx <= st.x + r; xx += FS){ if (Math.hypot(xx - st.x, (yy - st.y) * .9) <= r){ const fx = (xx/FS)|0, fy = (yy/FS)|0; if (fx>=0&&fy>=0&&fx<FW&&fy<FH) mS[fy*FW+fx] = 1; } } }
+  for (const st of (data.stamps || []).concat(exitStamps())){ if (st.clear === false) continue; const b = stampBox(st); const r = (b[2] - b[0]) / 2 * .85; for (let yy = st.y - r; yy <= st.y + r + 14; yy += FS) for (let xx = st.x - r; xx <= st.x + r; xx += FS){ if (Math.hypot(xx - st.x, (yy - st.y) * .9) <= r){ const fx = (xx/FS)|0, fy = (yy/FS)|0; if (fx>=0&&fy>=0&&fx<FW&&fy<FH) mS[fy*FW+fx] = 1; } } }
   for (const t of data.texts || []) if (t.bg) for (let yy = t.y; yy <= t.y + t.h + 14; yy += FS) for (let xx = t.x - 6; xx <= t.x + t.w + 6; xx += FS){ const fx = (xx/FS)|0, fy = (yy/FS)|0; if (fx>=0&&fy>=0&&fx<FW&&fy<FH) mS[fy*FW+fx] = 1; }
   for (const r of geo.routes || []){ const rr = 5 * (r.s.width || 1) + 3; for (let i = 0; i < r.pts.length; i += 2){ const p = r.pts[i]; const fx = (p[0]/FS)|0, fy = (p[1]/FS)|0, k = Math.ceil(rr/FS); for (let yy = fy-k; yy <= fy+k+2; yy++) for (let xx = fx-k; xx <= fx+k; xx++) if (xx>=0&&yy>=0&&xx<FW&&yy<FH) { mD[yy*FW+xx] = 1; if (r.s.clear !== false) occ[yy*FW+xx] = 1; }; } }
   // rivers block
   for (const r of geo.rivers){ const w = r.s.width || 3; for (let i = 0; i < r.pts.length; i += 2){ const p = r.pts[i]; const rr = w <= 2.6 ? w / 2 + 3 : w / 2 + 7; const fx = (p[0]/FS)|0, fy = (p[1]/FS)|0, k = Math.ceil(rr/FS); for (let yy = fy-k; yy <= fy+k+2; yy++) for (let xx = fx-k; xx <= fx+k; xx++) if (xx>=0&&yy>=0&&xx<FW&&yy<FH) { mR[yy*FW+xx] = 1; if (r.s.clear !== false) occ[yy*FW+xx] = 1; }; } }
+  markRifts(geo.rifts, occ);
   for (let i = 0; i < mS.length; i++) if (mS[i]) occ[i] = 1;
   const glyphs = [];
   const settle = placeSettlements(geo, {landAt, free, mark, glyphs, seed, occ, mS, mD, mR});
@@ -102,7 +104,7 @@ function placeGlyphs(geo, dist){
       if (!landAt(x, y, 8) || !free(x, y, sp)) continue; const s = ts * (.82 + R()*.36); glyphs.push({y, t: 't', x, s, r: (R()*1e9)|0, k: pickTree(tk, R)}); mark(x, y, sp); }
   }
   // scattered trees
-  { const R = rng(seed * 17 + 5); const n = Math.round(2500 * (st.scatter ?? 1)); const stk = TREE_TYPES[st.scatterTrees] ? st.scatterTrees : 'conifer'; const sf = TREE_TYPES[stk].space; const noTrees = geo.ter.filter(z => terrainOf(z) === 'desert'); const treeOk = (x, y) => !noTrees.some(z => inside(z, x, y));
+  { const R = rng(seed * 17 + 5); const n = mode === 'cave' ? 0 : Math.round(2500 * (st.scatter ?? 1)); /* у підземеллі окремих дерев немає */ const stk = TREE_TYPES[st.scatterTrees] ? st.scatterTrees : 'conifer'; const sf = TREE_TYPES[stk].space; const noTrees = geo.ter.filter(z => terrainOf(z) === 'desert'); const treeOk = (x, y) => !noTrees.some(z => inside(z, x, y));
     for (let i = 0; i < n; i++){ const x = 40 + R()*(W-80), y = 40 + R()*(H-80); if (!(landAt(x, y, 10) && free(x, y, 16) && R() < .08)) continue;
       const k = 1 + (R()*4|0); for (let j = 0; j < k; j++){ const xx = x + (R()-.5)*32, yy = y + (R()-.5)*18; if (landAt(xx, yy, 8) && free(xx, yy, 7 * sf) && treeOk(xx, yy)){ glyphs.push({y: yy, t: 't', x: xx, s: 8 + R()*3, r: (R()*1e9)|0, k: pickTree(stk, R)}); mark(xx, yy, 7 * sf); } } } }
   // сніг, тундра, степ, пустеля (nature.js)
@@ -156,7 +158,7 @@ const STAMPS = {
   compass: {name: 'Роза вітрів', size: 210}, house: {name: 'Будинок', size: 40}, manor: {name: 'Маєток', size: 64}, 
   tower: {name: 'Вежа', size: 54}, ruins: {name: 'Руїни', size: 56}, cave: {name: 'Печера / шахта', size: 56},
   camp: {name: 'Табір', size: 54}, warehouse: {name: 'Склад / комплекс', size: 70}, banner: {name: 'Стяг', size: 50},
-  sigil: {name: 'Трикутник (Новий Сюзеренат)', size: 56}, poppy: {name: 'Мак', size: 44}, poi: {name: 'Мітка', size: 28}
+  sigil: {name: 'Трикутник (Новий Сюзеренат)', size: 56}, poppy: {name: 'Мак', size: 44}, arrow: {name: 'Стрілка', size: 70}, poi: {name: 'Мітка', size: 28}
 };
 // ---- stamp artwork: 100-unit box centred on (0,0), ground line around y = +38 ----
 function stampKit(g, u){
@@ -355,6 +357,15 @@ const STAMP_ART = {
     K.line([[-3, 39], [-8, 52]], .8, .8); K.line([[3, 39], [8, 52]], .8, .8);
     g.beginPath(); for (let x = -50; x <= 50; x += 3.2){ if (Math.abs(x) < 10) continue; g.moveTo(x, 46); g.arc(x, 46, 1.6, Math.PI, 0); } g.lineWidth = K.L(.8); g.strokeStyle = INK; g.stroke();
     K.face([[-11, 47], [-11, 40], [-9, 40], [-9, 47]], PAPER_L, .8); K.face([[9, 47], [9, 40], [11, 40], [11, 47]], PAPER_L, .8); },
+  arrow(g, K){ // bold marker arrow pointing down at rot 0; swallowtail end, engraved ridge, right half hatched
+    const P = [[0, 48], [-34, 6], [-22, 4], [-11, 12], [-9, -28], [-20, -48], [0, -37], [20, -48], [9, -28], [11, 12], [22, 4], [34, 6]];
+    K.path(P, true); g.fillStyle = PAPER_L; g.fill();
+    K.clipTo(P, () => { K.hatch([[0, -60], [40, -60], [40, 60], [0, 60]], -1.0, 2.2, .7); K.hatch([[0, 0], [40, 0], [40, 60], [0, 60]], -1.0, 1.5, .6, .55); });
+    K.path(P, true); g.lineWidth = K.L(2.6); g.strokeStyle = INK; g.stroke();
+    K.line([[0, 42], [0, -33]], 1, .9); // ridge
+    K.line([[-27, 8], [-4, 37]], .8, .7); K.line([[-5, -27], [-5, 8]], .7, .55); K.line([[-15, -42], [-6, -32]], .7, .6); // inner engraving on the lit side
+    for (const y of [-22, -16, -10]) K.line([[-9, y], [9, y]], .9, .85); // binding marks
+  },
   poi(g, K){ g.beginPath(); g.arc(0, 0, 30, 0, Math.PI*2); g.fillStyle = PAPER_L; g.fill(); g.lineWidth = K.L(2.2); g.strokeStyle = INK; g.stroke(); g.beginPath(); g.arc(0, 0, 21, 0, Math.PI*2); g.lineWidth = K.L(1); g.stroke(); g.beginPath(); g.arc(0, 0, 8, 0, Math.PI*2); g.fillStyle = INK; g.fill(); }
 };
 
@@ -389,7 +400,7 @@ function drawTextBox(g, t){
   for (const ln of lines){ if (!t.bg){ g.lineJoin = 'round'; g.strokeStyle = 'rgba(239,226,189,.92)'; g.lineWidth = fs*.22; g.strokeText(ln, x, y); } g.fillStyle = INK; g.fillText(ln, x, y); y += lh; }
   g.restore();
 }
-function drawDecor(g){ drawShapeLabels(g); for (const st of data.stamps || []) drawStamp(g, st); for (const t of data.texts || []) drawTextBox(g, t); }
+function drawDecor(g){ drawShapeLabels(g); for (const st of data.stamps || []) drawStamp(g, st); for (const st of exitStamps()) drawStamp(g, st); for (const t of data.texts || []) drawTextBox(g, t); }
 function hitDecor(x, y){ const ts = visibleKinds.text === false ? [] : (data.texts || []); for (let i = ts.length - 1; i >= 0; i--){ const t = ts[i]; if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) return {type: 'text', o: t}; }
   const ss = visibleKinds.stamp === false ? [] : (data.stamps || []); for (let i = ss.length - 1; i >= 0; i--){ const s = ss[i]; const r = Math.max(s.type === 'compass' ? s.size*.55 : s.size*.5, 10 / vs.scale); if (Math.hypot(x - s.x, y - s.y) <= r) return {type: 'stamp', o: s}; } return null; }
 function decorHandle(so){ if (so.type === 'text') return [so.o.x + so.o.w, so.o.y + so.o.h]; const b = stampBox(so.o); return [b[2], b[3]]; }
@@ -409,11 +420,12 @@ function drawCompass(g, cx, cy, r){
   g.restore();
 }
 
-function renderMap(scale, withDecor, noFrame){
+// opts.mode: 'island' — летючий острів поверх opts.bg (layers.js), 'cave' — підземелля; opts.under(g) малює під штампами (тіні шарів)
+function renderMap(scale, withDecor, noFrame, opts){
+  opts = opts || {}; const mode = opts.mode;
   const cw = Math.round(W*scale), ch = Math.round(H*scale);
   const out = layer(cw, ch); const g = out.getContext('2d');
   if (!paperCanvas) paperCanvas = makePaper();
-  g.drawImage(paperCanvas, 0, 0, cw, ch);
   const geo = buildGeometry(); const dist = buildField(geo);
   const S = (ctx) => { ctx.setTransform(scale, 0, 0, scale, 0, 0); };
   // land mask
@@ -423,29 +435,44 @@ function renderMap(scale, withDecor, noFrame){
   lg.globalCompositeOperation = 'destination-out'; for (const l of geo.lakes) lg.fill(pathOf(l.rough, true));
   lg.strokeStyle = '#000'; for (const r of wide) strokeRiver(lg, r, 0);
   lg.globalCompositeOperation = 'source-over';
+  // папір: на летючому острові — тільки під сушею (озера теж), довкола — нижні шари
+  let solidL = null; if (mode){ solidL = layer(cw, ch); const sg = solidL.getContext('2d'); S(sg); sg.fillStyle = '#000'; for (const l of geo.lands) sg.fill(pathOf(l.rough, true)); }
+  if (mode === 'island'){ if (opts.bg) g.drawImage(opts.bg, 0, 0, cw, ch); drawCliffs(g, geo, scale, cw, ch);
+    const pp = layer(cw, ch), pg = pp.getContext('2d'); pg.drawImage(paperCanvas, 0, 0, cw, ch); pg.globalCompositeOperation = 'destination-in'; pg.drawImage(solidL, 0, 0); g.drawImage(pp, 0, 0); }
+  else g.drawImage(paperCanvas, 0, 0, cw, ch);
   // tint
   const tint = layer(cw, ch), tg = tint.getContext('2d'); tg.drawImage(landL, 0, 0); tg.globalCompositeOperation = 'source-in'; tg.fillStyle = PAPER_L; tg.fillRect(0, 0, cw, ch);
   g.globalAlpha = .55; g.drawImage(tint, 0, 0); g.globalAlpha = 1;
+  drawLayerColors(g, landL, solidL, mode, cw, ch); // layers.js: свої кольори суші й води
+  if (mode === 'cave') drawRock(g, solidL, scale, cw, ch);
   // coast path (all edges)
   const coast = new Path2D(); for (const l of geo.lands.concat(geo.lakes)) coast.addPath(pathOf(l.rough, true));
   // ripples (sea and lakes only, never inside rivers)
   const tmp = layer(cw, ch), mg = tmp.getContext('2d');
-  for (const [d, w, a, dash] of [[38, .7, .2, [14, 3, 6, 3]], [25, .9, .33, [14, 3, 6, 3]], [15, 1.1, .52, null], [7, 1.4, .75, null]]){
+  // у підземеллі брижі лише в озерах (довкола — скеля), на острові — жодних
+  const cave = mode === 'cave'; let rCoast = coast, lakeM = null;
+  if (cave){ rCoast = new Path2D(); for (const l of geo.lakes) rCoast.addPath(pathOf(l.rough, true)); lakeM = layer(cw, ch); const lm = lakeM.getContext('2d'); S(lm); lm.fillStyle = '#000'; for (const l of geo.lakes) lm.fill(pathOf(l.rough, true)); }
+  const ripples = mode === 'island' || (cave && !geo.lakes.length) ? [] : cave ? [[15, 1.1, .45, null], [7, 1.4, .7, null]] : [[38, .7, .2, [14, 3, 6, 3]], [25, .9, .33, [14, 3, 6, 3]], [15, 1.1, .52, null], [7, 1.4, .75, null]];
+  for (const [d, w, a, dash] of ripples){
     mg.setTransform(1, 0, 0, 1, 0, 0); mg.clearRect(0, 0, cw, ch); S(mg); mg.lineJoin = 'round';
-    mg.globalCompositeOperation = 'source-over'; mg.strokeStyle = INK; mg.lineWidth = 2*d + w; mg.setLineDash(dash || []); mg.stroke(coast); mg.setLineDash([]);
-    mg.globalCompositeOperation = 'destination-out'; mg.lineWidth = 2*d - w; mg.stroke(coast);
+    mg.globalCompositeOperation = 'source-over'; mg.strokeStyle = INK; mg.lineWidth = 2*d + w; mg.setLineDash(dash || []); mg.stroke(rCoast); mg.setLineDash([]);
+    mg.globalCompositeOperation = 'destination-out'; mg.lineWidth = 2*d - w; mg.stroke(rCoast);
     mg.strokeStyle = '#000'; for (const r of wide) strokeRiver(mg, r, 4);
     mg.setTransform(1, 0, 0, 1, 0, 0); mg.drawImage(landL, 0, 0);
+    if (lakeM){ mg.globalCompositeOperation = 'destination-in'; mg.drawImage(lakeM, 0, 0); }
     g.globalAlpha = a; g.drawImage(tmp, 0, 0); g.globalAlpha = 1; }
   mg.globalCompositeOperation = 'source-over';
   // shore lines: drawn double width, then kept only on the land side, so sea, lakes and wide rivers merge into one water body
   const cl = layer(cw, ch), cg = cl.getContext('2d');
   const one = layer(cw, ch), og = one.getContext('2d');
+  // працюємо лише в рамці фігури: на мапах із сотнями фігур (тунелі підмороку) це в рази швидше
+  let prevR = null;
   for (let i = 0; i < geo.lands.length; i++){ const l = geo.lands[i];
+    const rx = Math.max(0, Math.floor((l.bb[0] - 8) * scale)), ry = Math.max(0, Math.floor((l.bb[1] - 8) * scale)), rw = Math.min(cw, Math.ceil((l.bb[2] + 8) * scale)) - rx, rh = Math.min(ch, Math.ceil((l.bb[3] + 8) * scale)) - ry; if (rw <= 0 || rh <= 0) continue;
     const others = geo.lands.filter((o, j) => j !== i && !(o.bb[0] > l.bb[2] || o.bb[2] < l.bb[0] || o.bb[1] > l.bb[3] || o.bb[3] < l.bb[1]));
-    og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, cw, ch); S(og); og.globalCompositeOperation = 'source-over'; og.strokeStyle = INK; og.lineWidth = 6; og.lineJoin = 'round'; og.stroke(pathOf(l.rough, true));
+    og.setTransform(1, 0, 0, 1, 0, 0); if (prevR) og.clearRect(prevR[0], prevR[1], prevR[2], prevR[3]); og.clearRect(rx, ry, rw, rh); S(og); og.globalCompositeOperation = 'source-over'; og.strokeStyle = INK; og.lineWidth = 6; og.lineJoin = 'round'; og.stroke(pathOf(l.rough, true));
     if (others.length){ og.globalCompositeOperation = 'destination-out'; og.fillStyle = '#000'; for (const o of others) og.fill(pathOf(o.rough, true)); }
-    og.setTransform(1, 0, 0, 1, 0, 0); cg.drawImage(one, 0, 0); }
+    og.setTransform(1, 0, 0, 1, 0, 0); cg.drawImage(one, rx, ry, rw, rh, rx, ry, rw, rh); prevR = [rx, ry, rw, rh]; }
   og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, cw, ch); og.globalCompositeOperation = 'source-over'; S(og); og.strokeStyle = INK; og.lineJoin = 'round';
   og.lineWidth = 5.2; for (const l of geo.lakes) og.stroke(pathOf(l.rough, true));
   for (const r of wide) strokeRiver(og, r, 5.2);
@@ -457,16 +484,17 @@ function renderMap(scale, withDecor, noFrame){
   og.setTransform(1, 0, 0, 1, 0, 0); og.globalCompositeOperation = 'destination-in'; og.drawImage(landL, 0, 0); og.globalCompositeOperation = 'source-over';
   g.drawImage(one, 0, 0);
   // glyph placement
-  const pl = placeGlyphs(geo, dist);
+  const pl = placeGlyphs(geo, dist, mode);
   S(g);
   // stipple & snow ticks
   g.fillStyle = INK; g.globalAlpha = .33; for (const [x, y] of pl.stip){ g.fillRect(x - .65, y - .65, 1.3, 1.3); } g.globalAlpha = 1;
   g.beginPath(); for (const [x, y, l] of pl.snow){ g.moveTo(x, y); g.quadraticCurveTo(x + l/2, y - l*.35, x + l, y); } g.strokeStyle = INK; g.globalAlpha = .55; g.lineWidth = .8; g.lineCap = 'round'; g.stroke(); g.globalAlpha = 1;
   g.beginPath(); for (const [x, y, l] of pl.dash){ g.moveTo(x - l/2, y); g.lineTo(x + l/2, y); } g.strokeStyle = INK; g.globalAlpha = .5; g.lineWidth = .7; g.stroke(); g.globalAlpha = 1;
-  drawFields(g, pl.fields); drawRoutes(g, geo.routes); drawWalls(g, pl.walls, landL);
+  drawFields(g, pl.fields); drawRoutes(g, geo.routes); drawWalls(g, pl.walls, landL); drawRifts(g, geo.rifts);
   // glyphs
   for (const o of pl.glyphs){ if (o.t === 'h') drawHut(g, o.x, o.y, o.s, o.r); else if (o.t === 'wt') drawWallTower(g, o.x, o.y, o.s, o.cone); else if (o.t === 'sp') drawSpire(g, o.x, o.y, o.s); else if (o.t === 'kp') drawKeep(g, o.x, o.y, o.s); else if (o.t === 'm') drawMountain(g, o.x, o.y, o.s, o.r); else if (drawNatureGlyph(g, o)){} else if (o.t === 'b') drawTuft(g, o.x, o.y, o.s, o.r); else drawWet(g, o.x, o.y, o.s, o.r); }
   drawStains(g, geo.stains, scale);
+  if (opts.under){ g.save(); S(g); opts.under(g); g.restore(); }
   if (withDecor) drawDecor(g);
   // frame
   if (!noFrame){ g.strokeStyle = INK; g.lineWidth = 3; g.strokeRect(18, 18, W - 36, H - 36); g.lineWidth = 1; g.strokeRect(28, 28, W - 56, H - 56);

@@ -191,7 +191,7 @@ function bindUI(){
     else if (e.key === '+' || e.key === '='){ mvZoomBy(1.3); } else if (e.key === '-'){ mvZoomBy(1 / 1.3); } else if (e.key === '0'){ mvFit(); } });
 }
 async function boot(){
-  bindUI(); mvInit();
+  bindUI(); mvInit(); bindLook();
   if (SHOT){ setupShot(SHOT); return; }
   try { await initStore(); }
   catch (e){ console.error(e); openStart('', 'Не вдалося підключитися до сховища: ' + (e.message || e)); return; }
