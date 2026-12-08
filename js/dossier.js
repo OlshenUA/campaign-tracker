@@ -43,7 +43,7 @@ function locSummary(v, id){
     docsAt(v, id).length && plural(docsAt(v, id).length, 'роздатка', 'роздатки', 'роздаток'), locNotes(id).length && plural(locNotes(id).length, 'нотатка', 'нотатки', 'нотаток')].filter(Boolean).join(' · '); }
 
 // ---------- вікно: спільне ----------
-const viewDir = w => w.t === 'status' ? 'r' : w.t === 'char' ? 'l' : 'b';
+const viewDir = w => w.t === 'status' || w.t === 'agents' ? 'r' : w.t === 'char' ? 'l' : 'b';
 // Закрити з анімацією (вікно їде туди, звідки з'явилося); роздатка й зображення закриваються одразу.
 function closeViewAnimated(){ const el = $('#viewer'), w = T.view; if (!w || el.hidden || !el.classList.contains('float') || matchMedia('(prefers-reduced-motion: reduce)').matches){ closeAllViews(); return; }
   T.view = null; T.viewAnim = null; el.classList.remove('in-b', 'in-r', 'in-l'); el.classList.add('out-' + viewDir(w)); setTimeout(() => { if (!T.view) closeAllViews(); }, 300); }
@@ -54,7 +54,7 @@ function renderView(){
   if (a && a.id === 'quickT' && el.contains(a) && el.dataset.view === key) return;   // не перемальовувати, поки гравець пише швидкі нотатки
   const body = $('.vbody', el), st = body ? body.scrollTop : 0, fresh = el.hidden || el.dataset.view !== key;
   if (el.hidden || /\bout-/.test(el.className)) T.viewAnim = 'in-' + viewDir(w);   // з роздатки назад — без анімації   // щойно з'являється — виїжджає
-  const html = w.t === 'dossier' ? dossierHtml(w.id) : w.t === 'char' ? charSheetHtml(w.id) : w.t === 'status' ? statusHtml() : journalWinHtml(); if (html == null){ closeAllViews(); return; }
+  const html = w.t === 'dossier' ? dossierHtml(w.id) : w.t === 'char' ? charSheetHtml(w.id) : w.t === 'status' ? statusHtml() : w.t === 'agents' ? agentsHtml() : journalWinHtml(); if (html == null){ closeAllViews(); return; }
   el.className = 'viewer float' + (T.viewAnim ? ' ' + T.viewAnim : ''); if (T.viewAnim){ const a = T.viewAnim; setTimeout(() => { el.classList.remove(a); if (T.viewAnim === a) T.viewAnim = null; }, 380); } el.innerHTML = html; el.dataset.view = key; el.hidden = false; const b = $('.vbody', el);
   mountDocs(el); mountToc(el); if (w.t === 'char') mountCharSheet(el);
   const jump = T.jwJumpTo && document.getElementById(T.jwJumpTo); T.jwJumpTo = null;

@@ -11,6 +11,7 @@ const TABS = [
   {id: 'docs', title: 'Роздатки', render: tabDocs, mount: mountDocs},
   {id: 'notes', title: 'Нотатки', render: tabNotes, mount: mountNotes},
   {id: 'party', title: 'Загін', render: tabParty},
+  {id: 'agents', title: 'Агенти', dm: true, render: () => tabAgents(), badge: () => agAlarm(T.C)},
   {id: 'vis', title: 'Видимість', dm: true, render: tabVis, mount: mountVis},
   {id: 'camp', title: 'Кампанія', dm: true, render: tabCamp},
 ];
@@ -19,7 +20,7 @@ const fmtReal = t => { try { return new Date(t).toLocaleString('uk-UA', {day: '2
 const fmtRealDate = s => { if (!s) return ''; try { return new Date(s + 'T12:00').toLocaleDateString('uk-UA', {day: 'numeric', month: 'long', year: 'numeric'}); } catch (e){ return s; } };
 
 function renderTabs(){ const list = TABS.filter(t => !t.dm || isDM()); if (!list.some(t => t.id === T.tab)) T.tab = list[0].id;
-  $('#tabs').innerHTML = list.map(t => `<button class="btn ${t.dm ? 'dmtab' : ''}" role="tab" data-act="tab" data-tab="${t.id}" aria-pressed="${t.id === T.tab}">${esc(t.title)}</button>`).join(''); }
+  $('#tabs').innerHTML = list.map(t => `<button class="btn ${t.dm ? 'dmtab' : ''}" role="tab" data-act="tab" data-tab="${t.id}" aria-pressed="${t.id === T.tab}">${esc(t.title)}${t.badge && t.badge() ? `<b class="tbadge">${t.badge()}</b>` : ''}</button>`).join(''); }
 function renderTab(){ const t = TABS.find(x => x.id === T.tab) || TABS[0]; const body = $('#tabBody');
   const a = document.activeElement, aid = a && body.contains(a) && a.id, sel = aid && a.selectionStart, st = body.scrollTop;
   body.innerHTML = t.render(); if (t.mount) t.mount(body); body.scrollTop = st;

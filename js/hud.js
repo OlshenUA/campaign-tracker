@@ -12,7 +12,9 @@ function authorName(){ if (isDM()) return 'Майстер'; const c = myChar(); 
 function charFace(c, cls){ const col = esc(c.color || '#8a6a3a');
   return c.img ? `<img class="face ${cls || ''}" src="${esc(srcUrl(c.img))}" alt="" style="border-color:${col}" loading="lazy">`
     : `<span class="face ${cls || ''}" style="border-color:${col};background:${col}26">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</span>`; }
-function renderHud(){ $('#app').classList.toggle('player', !dmView()); renderChars(); renderNews(); updateRole(); }
+function renderHud(){ $('#app').classList.toggle('player', !dmView()); renderChars(); renderNews(); updateRole(); renderAgBtn(); }
+// кнопка «Агенти» (лише майстру): червона цифра — нагадування, що чекають рішення
+function renderAgBtn(){ const b = $('#agBtn'); if (!b) return; const n = dmView() ? agAlarm(T.C) : 0; b.innerHTML = 'Агенти' + (n ? `<b class="tbadge">${n}</b>` : ''); b.title = n ? `Агенти: ${plural(n, 'нагадування', 'нагадування', 'нагадувань')}` : 'Агенти: плани фракцій і осіб (лише майстру)'; }
 // Короткий опис персонажа: якщо гравець його змінив — нотатка notes/d_<id> {desc: true}, інакше c.text від майстра.
 const descKey = id => 'd_' + id;
 function charDesc(c){ const o = (T.notes || {})[descKey(c.id)]; return (o && o.desc ? o.text || '' : c.text || '').trim(); }

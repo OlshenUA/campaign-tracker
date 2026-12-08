@@ -8,7 +8,7 @@
 // Кожен верхньорівневий ключ C — окремий «розділ»: зберігається і публікується окремим рядком JSON (див. app.js flush).
 
 const CAMPAIGN_V = 1;
-const DM_ONLY = ['vis', 'pick', 'mapSrc'];
+const DM_ONLY = ['vis', 'pick', 'mapSrc', 'agents'];
 const PARTY_COLORS = ['#8a1c1c', '#1f4e8a', '#2f6b2a', '#7a4a10', '#5b2a7a', '#0f6b6b'];
 
 function newCampaign(name){
@@ -33,6 +33,7 @@ function newCampaign(name){
     lore: [],           // знання (вкладка журналу): {id:'k…', title, section, locs: [id місць], day, session, text, src /* assets/….md */, img, to: [id персонажів; порожньо — усім], hidden, secret}
     loreSecs: [],       // порядок секцій знань (назви; '' — «Загальне»); без запису — за першою появою
     news: [],           // газета: {id:'w…', title /* назва газети */, day, src /* зображення */, text, hidden}
+    agents: [],         // агенти — лише майстру (DM_ONLY): фракції й особи з цілями, ресурсами, страхами, планами й кроками (js/agents.js)
     status: [],         // статус загону: {id:'z…', kind:'relation'|'problem'|'region'|'perk', title, text, img, level /* -3…3: ставлення до загону */, levels /* {id персонажа: -3…3} — окремо до персонажа */, who: [id персонажів; порожньо — загін], loc, hidden, secret}
   };
 }
@@ -48,7 +49,7 @@ function upgradeCalendar(C){
 function migrateCampaign(C){
   C = C || {}; const d = newCampaign(C.name);
   for (const k in d){ if (C[k] === undefined || C[k] === null && k !== 'map') C[k] = d[k]; }
-  for (const k of ['pins', 'chars', 'parties', 'track', 'sessions', 'entries', 'docs', 'lore', 'news', 'status']) if (!Array.isArray(C[k])) C[k] = [];
+  for (const k of ['pins', 'chars', 'parties', 'track', 'sessions', 'entries', 'docs', 'lore', 'news', 'status', 'agents']) if (!Array.isArray(C[k])) C[k] = [];
   for (const k of ['vis', 'locs', 'pick']) if (!C[k] || typeof C[k] !== 'object' || Array.isArray(C[k])) C[k] = {};
   if (C.map && Array.isArray(C.map.shapes) && (C.map.layer | 0)) normalizeMap(C.map);
   if (!C.parties.length) C.parties.push({id: 'g1', name: 'Загін', color: PARTY_COLORS[0]});
