@@ -682,3 +682,55 @@ h3.lore-t .btn{margin-left:auto}
   .layerbox{right:10px;bottom:62px} .layerbox > .btn:not(.laycur){display:none} .layerbox .laycur{min-width:0}
   .lookpanel{right:10px;bottom:10px;width:calc(100% - 20px)}
 }
+/* Календар року (клік по даті таймлайну) — усі місяці на одному аркуші */
+.card.cal-card{max-width:1500px;position:relative}
+.card.cal-card .cardbody{padding-top:4px}
+.cal-year{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 0 6px}
+.cal-year h3{margin:0;font:400 22px Kurale,serif;min-width:230px;text-align:center}
+.cal-year h3::before,.cal-year h3::after{content:'❦';font-size:15px;color:var(--ink2);margin:0 10px;vertical-align:3px}
+.cal-months{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px}
+.cmon{background:var(--panel2);border:1px solid rgba(138,106,58,.45);border-radius:3px;padding:3px 6px 5px;box-shadow:inset 0 0 18px rgba(138,106,58,.12)}
+.cmon.cur{border-color:var(--accent);box-shadow:inset 0 0 0 1px rgba(138,28,28,.25),inset 0 0 18px rgba(138,106,58,.12)}
+.cmon h4{display:flex;align-items:baseline;gap:6px;margin:0 0 2px;font:400 16px Kurale,serif;border-bottom:1px solid var(--line);padding-bottom:2px}
+.cmon .cmn{font:12px 'Old Standard TT',serif;color:var(--muted);min-width:14px}
+.cwk,.cgrid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:2px}
+.cwk span{font:11px 'Old Standard TT',serif;color:var(--muted);text-align:center}
+.cgrid{grid-auto-flow:row}
+.cd{position:relative;height:20px;min-width:0;padding:0;border:1px solid transparent;border-radius:3px;background:none;color:var(--ink);cursor:pointer;font:13px 'Old Standard TT',serif;display:flex;align-items:center;justify-content:center}
+.cd:hover,.cd:focus-visible{background:var(--hover);border-color:rgba(138,106,58,.6);outline:none}
+.cd b{font-weight:400}
+.cd.hol b{color:var(--accent);font-weight:700}
+.cd.ses{box-shadow:inset 0 -3px 0 rgba(31,78,138,.55)}
+.cd.ev{background:rgba(176,138,46,.13)}
+.cd .cm{position:absolute;right:0;top:-3px;font-size:9px;font-style:normal;line-height:1}
+.cd .cdots{position:absolute;left:0;right:0;bottom:-1px;font-style:normal;font-size:10px;line-height:1;color:#8a5a12;letter-spacing:-1px}
+.cd.now{border-color:var(--accent)}
+.cd.sel{background:var(--accent);color:#f4e6c4;border-color:var(--accent)}
+.cd.sel b{color:#f4e6c4}
+.cd.sel .cdots{color:#f4e6c4}
+.cd.sp{grid-column:1/-1;justify-content:flex-start;gap:6px;padding:0 6px;height:19px;font-size:12px;background:repeating-linear-gradient(-45deg,rgba(138,106,58,.09) 0 4px,transparent 4px 8px);border-color:rgba(138,106,58,.3)}
+.cd.sp .spn{font-style:italic;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cd.sp.hol .spn{color:var(--accent)}
+.cd.sp .cm{position:static;font-size:11px}
+.cd.sp .cdots{position:static;width:auto;margin-left:auto}
+.cd.sp.sel .spn{color:#f4e6c4}
+.cal-legend{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:center;flex:1;min-width:0;font-size:12.5px;color:var(--ink2)}
+.cal-legend span{display:inline-flex;align-items:center;gap:5px}
+.cal-legend .lg{display:inline-flex;align-items:center;justify-content:center;width:18px;height:14px;border-radius:3px;font-style:normal;border:1px solid transparent}
+.cal-legend .lg.now{border-color:var(--accent)}
+.cal-legend .lg.sel{background:var(--accent)}
+.cal-legend .lg.hol{color:var(--accent);font-weight:700;font-size:11px}
+.cal-legend .lg.ses{box-shadow:inset 0 -3px 0 rgba(31,78,138,.55)}
+.cal-legend .cdots{font-style:normal;color:#8a5a12}
+.cal-tip{position:absolute;z-index:5;width:260px;background:var(--panel);border:1px solid #8a6a3a;border-radius:4px;box-shadow:var(--sheet),0 10px 26px rgba(30,18,6,.45);padding:8px 10px;font-size:13px;line-height:1.35;pointer-events:none}
+.cal-tip[hidden]{display:none}
+.cal-tip > b{display:block;font:400 16px Kurale,serif;margin-bottom:2px}
+.cal-tip .ct-ses{margin-top:5px;padding-top:4px;border-top:1px dashed var(--line);color:#1f4e8a}
+.cal-tip .ct-ev{margin-top:5px;padding-top:4px;border-top:1px dashed var(--line);font-weight:700;color:#7a4a10}
+.cal-tip ul{margin:3px 0 0 16px;padding:0}
+.cal-tip .ct-where{margin-top:5px;padding-top:4px;border-top:1px dashed var(--line);color:var(--ink2)}
+.cal-tip .ct-go{margin-top:6px;font-size:11.5px;color:var(--muted);font-style:italic}
+@media (min-width:1500px){ .cal-months{grid-template-columns:repeat(6,minmax(0,1fr))} }
+@media (max-width:700px){ .cal-months{grid-template-columns:repeat(3,minmax(0,1fr))} }
+@media (max-width:520px){ .cal-months{grid-template-columns:repeat(2,minmax(0,1fr))} .cal-legend{display:none} .cal-year h3{min-width:0;font-size:19px} .cal-year h3::before,.cal-year h3::after{display:none} .cal-tip{width:min(260px,calc(100% - 16px))} }
+@media (max-width:760px){ .cal-year h3{min-width:0;font-size:19px} .cal-year h3::before,.cal-year h3::after{display:none} }

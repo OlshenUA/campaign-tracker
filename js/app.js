@@ -106,11 +106,11 @@ function tlRange(){ const v = V(), ev = eventDays(v), now = v.now ?? 0; let lo =
 function tlWhere(){ const v = V(); return (v.parties || []).map(p => { const at = partyAt(v, p.id, T.day); return at ? `${p.name}: ${pointName(v, at)}` : ''; }).filter(Boolean).join(' · '); }
 function tlSub(){ const v = V(), now = v.now ?? 0, rel = T.day === now ? 'сьогодні в грі' : T.day < now ? daysBetween(T.day, now) + ' тому' : 'через ' + daysBetween(T.day, now);
   return [dayNote(v, T.day), rel].filter(Boolean).join(' · '); }
-function tlText(){ const v = V(); $('#tlD').textContent = fmtDay(v, T.day); $('#tlS').textContent = tlSub(); $('#tlB').title = fmtDayLong(v, T.day) + '\n\nКлік — вибрати дату'; }
+function tlText(){ const v = V(); $('#tlD').textContent = fmtDay(v, T.day); $('#tlS').textContent = tlSub(); $('#tlB').title = fmtDayLong(v, T.day) + '\n\nКлік — календар року'; }
 function renderTimeline(){
   const v = V(), [lo, hi] = tlRange(), ev = eventDays(v), pct = d => ((d - lo) / Math.max(1, hi - lo) * 100).toFixed(2), now = v.now ?? 0;
   $('#timeline').innerHTML = `<div class="tl-row"><button class="btn" data-act="tlStep" data-k="-ev" title="Попередня подія (Shift+←)">⏮</button><button class="btn" data-act="tlStep" data-k="-1" title="Попередній день (←)">◀</button>
-    <button class="tl-date" id="tlB" data-act="tlPick" title="${esc(fmtDayLong(v, T.day))}&#10;&#10;Клік — вибрати дату"><span id="tlD">${esc(fmtDay(v, T.day))}</span><small id="tlS">${esc(tlSub())}</small></button>
+    <button class="tl-date" id="tlB" data-act="tlPick" title="${esc(fmtDayLong(v, T.day))}&#10;&#10;Клік — календар року"><span id="tlD">${esc(fmtDay(v, T.day))}</span><small id="tlS">${esc(tlSub())}</small></button>
     <button class="btn" data-act="tlStep" data-k="1" title="Наступний день (→)">▶</button><button class="btn" data-act="tlStep" data-k="ev" title="Наступна подія (Shift+→)">⏭</button></div>
     <div class="tl-track"><div class="tl-ticks">${ev.map(d => `<i style="left:${pct(d)}%"></i>`).join('')}<i class="now" style="left:${pct(now)}%" title="Сьогодні в грі"></i></div><input type="range" id="tlRange" min="${lo}" max="${hi}" step="1" value="${T.day}" aria-label="Дата в грі"></div>
     <div class="tl-row tl-foot"><span class="tl-where" id="tlW" title="${esc(tlWhere())}">${esc(tlWhere())}</span>
@@ -120,8 +120,7 @@ function renderTimeline(){
   r.addEventListener('change', () => setDay(+r.value)); }
 ACT.tlStep = d => { const k = d.k; if (k === 'ev' || k === '-ev') stepEvent(k === 'ev' ? 1 : -1); else setDay(T.day + (+k)); };
 ACT.tlNow = () => setDay(V().now ?? 0);
-ACT.tlPick = () => { const v = V(); openDialog({title: 'Перейти до дати', body: `<div class="field"><span>Дата в грі</span>${dateInput(v, 'tlP', T.day)}</div>`,
-  buttons: [{label: 'Скасувати'}, {label: 'Перейти', primary: true, onClick: dlg => { const n = readDateInput(v, 'tlP', dlg.el); if (n == null){ toast('Перевір дату'); return false; } setDay(n); }}]}); };
+ACT.tlPick = () => openYearCal();   // календар року — js/yearcal.js
 
 // ================= стартовий екран =================
 function openStart(prefill, msg){
