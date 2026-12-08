@@ -11,6 +11,7 @@
 //   rooms/<CODE>/notes/<id>    — спільні нотатки: {uid, author, text, loc, day, created, updated}
 //   rooms/<CODE>/mine/<uid>/<id> — особисті нотатки гравця
 //   rooms/<CODE>/members/<uid> — {name, seen}
+//   rooms/<CODE>/ai/<ключ>     — стан кампанії для ШІ (Markdown, js/brief.js): читає той, хто знає ключ; пише майстер
 
 let store = null;
 
@@ -44,7 +45,7 @@ class LocalStore {
   _canWrite(p, v){ if (p[0] === 'roomKeys') return p.length === 2 && treeGet(this.tree, p) == null;
     if (p[0] !== 'rooms' || p.length < 3) return false; const room = p[1], sec = p[2];
     if (sec === 'dms') return p[3] === this.uid && p.length === 4 && v === treeGet(this.tree, ['roomKeys', room]);
-    if (['meta', 'pub', 'dm', 'pubfiles', 'dmfiles'].includes(sec)) return this._isDM(room);
+    if (['meta', 'pub', 'dm', 'pubfiles', 'dmfiles', 'ai'].includes(sec)) return this._isDM(room);
     if (sec === 'mine' || sec === 'members') return p[3] === this.uid;
     if (sec === 'notes'){ if (this._isDM(room)) return true; const old = treeGet(this.tree, p.slice(0, 4)); if (p.length > 4) return !!old && old.uid === this.uid;
       return (!old || old.uid === this.uid) && (v == null || v.uid === this.uid); }

@@ -43,6 +43,7 @@ async function flush(){
     for (const fid of [...T.pubFiles]) if (!need.has(fid)){ up[`${R}/pubfiles/${fid}`] = null; T.pubFiles.delete(fid); }
     if (C.name !== T.metaName){ up[`${R}/meta/name`] = C.name; T.metaName = C.name; saveSession(); }
     if (Object.keys(up).length) await store.update(up);
+    aiSchedule();
     setStatus(store.kind === 'local' ? 'Збережено в цьому браузері' : 'Збережено');
   } catch (e){ console.error(e); setStatus('Не збережено: ' + (e.message || e), true); T.dmSaved = {}; T.pubSaved = {}; T.metaName = ''; }
   finally { flushing = false; if (flushAgain){ flushAgain = false; scheduleFlush(); } } }
@@ -93,7 +94,7 @@ function refresh(){
   $('#campName').textContent = v.name || ''; document.title = (v.name ? v.name + ' — ' : '') + 'Трекер кампанії';
   mvSetMap(v.map); renderEmpty(); renderHud(); if (dmView()){ renderTabs(); renderTab(); } renderPop(); renderTimeline(); mvDraw(); renderView(); }
 addEventListener('storage', e => { if (e.key === 'suzerain-maps-v1:index' && T.C && T.C.mapSrc && isDM() && !$('#app').hidden) refresh(); });
-function refreshNotes(){ if (!T.room || $('#app').hidden) return; renderChars(); if (T.tab === 'notes' && dmView()) renderTab(); renderPop(); mvDraw(); renderView(); }
+function refreshNotes(){ if (!T.room || $('#app').hidden) return; aiSchedule(); renderChars(); if (T.tab === 'notes' && dmView()) renderTab(); renderPop(); mvDraw(); renderView(); }
 function renderEmpty(){ const el = $('#emptyMap'), v = V(); if (v.map){ el.hidden = true; return; } el.hidden = false;
   el.innerHTML = isDM() && !T.pov ? `<h2>Мапи ще немає</h2><p>Завантаж мапу з редактора «Сюзерен»: прямо з його бібліотеки в цьому браузері або збережений файл .json.</p><button class="btn primary" data-act="importMap">Завантажити мапу</button>`
     : `<h2>${esc(v.name)}</h2><p>Майстер ще не додав мапу. Журнал, роздатки й нотатки — кнопка «Журнал» унизу.</p>`; }

@@ -8,7 +8,7 @@
 // Кожен верхньорівневий ключ C — окремий «розділ»: зберігається і публікується окремим рядком JSON (див. app.js flush).
 
 const CAMPAIGN_V = 1;
-const DM_ONLY = ['vis', 'pick', 'mapSrc', 'agents'];
+const DM_ONLY = ['vis', 'pick', 'mapSrc', 'agents', 'aiKey'];   // aiKey — ключ живого посилання для ШІ (js/brief.js)
 const PARTY_COLORS = ['#8a1c1c', '#1f4e8a', '#2f6b2a', '#7a4a10', '#5b2a7a', '#0f6b6b'];
 
 function newCampaign(name){

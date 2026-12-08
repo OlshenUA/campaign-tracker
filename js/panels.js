@@ -223,6 +223,7 @@ function tabCamp(){
     ${m ? pickHtml(C) : ''}
     <h2>Сесії <button class="btn solid small" data-act="newSession">+ Сесія</button></h2>
     ${(C.sessions || []).length ? '<div class="list">' + C.sessions.slice().sort((a, b) => b.n - a.n).map(s => `<div class="li"><b>№${esc(s.n)}</b><span class="grow">${esc(s.title || '')}</span><span class="sub">${esc(fmtRealDate(s.real))}</span><button class="btn small" data-act="editSession" data-id="${s.id}">✎</button></div>`).join('') + '</div>' : '<p class="hint">Сесій ще немає.</p>'}
+    ${aiCampHtml(C)}
     <h2>Резервна копія</h2>
     <p class="hint">Уся кампанія з таємницями й зображеннями — в одному файлі .json.</p>
     <div class="toolrow"><button class="btn solid small" data-act="exportBackup">Зберегти у файл</button><button class="btn solid small" data-act="importBackup">Відновити з файлу</button></div>

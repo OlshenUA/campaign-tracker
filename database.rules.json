@@ -52,6 +52,12 @@
             ".write": "auth != null && auth.uid === $uid"
           }
         },
+        "ai": {
+          "$key": {
+            ".read": "$key.length >= 24",
+            ".write": "auth != null && $key.length >= 24 && root.child('rooms').child($room).child('dms').child(auth.uid).exists()"
+          }
+        },
         "members": {
           ".read": true,
           "$uid": {
