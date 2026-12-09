@@ -75,6 +75,7 @@ function mvPaint(){
   mvTrack(g, px, v);
   if (MV.hover && MV.hover !== T.sel) mvOutline(g, px, MV.hover, false);
   if (T.sel) mvOutline(g, px, T.sel, true);
+  rulerPaint(g, px);
   g.setTransform(1, 0, 0, 1, 0, 0);
   mvPlacePop();
 }
@@ -181,8 +182,9 @@ function mvHitTrack(sx, sy){ let best = null, bd = 12; for (const t of T.C.track
 function mvDown(e){
   try { MV.cv.setPointerCapture(e.pointerId); } catch (er){}
   const p = mvLocal(e); MV.ptrs.set(e.pointerId, p);
-  if (MV.ptrs.size === 2){ const [a, b] = [...MV.ptrs.values()]; MV.pinch = {d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), s: MV.s, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, ox: MV.ox, oy: MV.oy}; MV.drag = null; return; }
-  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (MV.ptrs.size === 2){ rulerUp(true); const [a, b] = [...MV.ptrs.values()]; MV.pinch = {d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), s: MV.s, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, ox: MV.ox, oy: MV.oy}; MV.drag = null; return; }
+  if (e.pointerType === 'mouse' && e.button !== 0){ if (RL.on) MV.drag = {x0: p.x, y0: p.y, ox: MV.ox, oy: MV.oy, moved: true}; return; }   // з лінійкою мапу рухає права кнопка
+  if (RL.on){ rulerDown(p, e); return; }
   const pt = MV.mode === 'route' && isDM() ? mvHitTrack(p.x, p.y) : null;
   MV.drag = {x0: p.x, y0: p.y, ox: MV.ox, oy: MV.oy, moved: false, pt}; }
 function mvMove(e){
@@ -190,18 +192,20 @@ function mvMove(e){
   if (MV.pinch && MV.ptrs.size >= 2){ const [a, b] = [...MV.ptrs.values()]; const k = Math.hypot(a.x - b.x, a.y - b.y) / MV.pinch.d; const pi = MV.pinch;
     const s2 = Math.max(MV.minS, Math.min(8, pi.s * k)); const wx = (pi.mx - pi.ox) / pi.s, wy = (pi.my - pi.oy) / pi.s; const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
     MV.s = s2; MV.ox = mx - wx * s2; MV.oy = my - wy * s2; MV.auto = false; mvDraw(); return; }
+  if (RL.cur){ rulerMove(p); return; }
   const d = MV.drag;
   if (d){ if (!d.moved && Math.hypot(p.x - d.x0, p.y - d.y0) > 5) d.moved = true;
     if (d.moved){ if (d.pt){ const [x, y] = mvToWorld(p.x, p.y); d.pt.x = Math.round(x); d.pt.y = Math.round(y); }
       else { MV.ox = d.ox + p.x - d.x0; MV.oy = d.oy + p.y - d.y0; MV.auto = false; MV.cv.classList.add('grab'); } mvDraw(); }
     return; }
-  if (e.pointerType === 'mouse' && MV.hasMap){ const [x, y] = mvToWorld(p.x, p.y);
+  if (e.pointerType === 'mouse' && MV.hasMap && !RL.on){ const [x, y] = mvToWorld(p.x, p.y);
     const h = MV.mode === 'route' ? (mvHitTrack(p.x, p.y) ? '__pt' : mvHit(x, y)) : MV.mode === 'pin' ? null : mvHit(x, y);
     const id = h === '__pt' ? null : h; MV.cv.classList.toggle('pointer', !!h && MV.mode === 'view'); MV.cv.classList.toggle('cross', MV.mode !== 'view');
     if (id !== MV.hover){ MV.hover = id; mvDraw(); } } }
 function mvUp(e, cancel){
   MV.ptrs.delete(e.pointerId);
   if (MV.pinch){ if (MV.ptrs.size < 2) MV.pinch = null; MV.drag = null; return; }
+  if (RL.cur){ rulerUp(cancel); return; }
   const d = MV.drag; MV.drag = null; MV.cv.classList.remove('grab'); if (!d || cancel) return;
   if (d.pt && d.moved){ const hit = mvSnapPlace(d.pt.x, d.pt.y); if (hit){ const c = elCenter(V(), hit); d.pt.x = Math.round(c[0]); d.pt.y = Math.round(c[1]); d.pt.loc = hit; } else d.pt.loc = null; changed(); return; }
   if (!d.moved) mvClick(d.x0, d.y0, d.pt); }
@@ -214,7 +218,7 @@ function mvClick(sx, sy, pt){
   selectLoc(hit); }
 
 // ---------- режими (для майстра) ----------
-function setMode(m){ MV.mode = m || 'view'; if (MV.mode !== 'view' && T.pov) setPov(false); const chip = $('#modeChip');
+function setMode(m){ MV.mode = m || 'view'; if (MV.mode !== 'view') setRuler(false); if (MV.mode !== 'view' && T.pov) setPov(false); const chip = $('#modeChip');
   if (MV.mode === 'view'){ chip.hidden = true; MV.cv.classList.remove('cross'); }
   else { const party = partyOf(T.C, T.party) || T.C.parties[0];
     chip.innerHTML = MV.mode === 'minor' ? `<span>Важливі місця: клік по місцю — перемкнути. Сірі — неважливі (гравці їх не вибирають і не бачать у списках), золоті — важливі. Важливих: ${minorStats().imp} з ${minorStats().all}</span><button class="btn solid small" data-act="minorAll" data-m="1" title="Позначити неважливими всі місця, крім тих, де вже є опис, записи чи нотатки">Решту — неважливими</button><button class="btn solid small" data-act="minorAll" data-m="">Усі важливі</button><button class="btn primary small" data-act="setMode">Готово</button>`

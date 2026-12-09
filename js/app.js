@@ -65,7 +65,7 @@ function applyPub(val){
 
 // ================= кімната =================
 function saveSession(left){ if (!T.room) return; lsSet('session', JSON.stringify({room: T.room, role: T.role, name: T.name, charId: T.charId, campName: V().name, left: !!left})); }
-function leaveRoom(){ for (const u of T.unsub) try { u(); } catch (e){} T.unsub = []; T.room = null; T.role = null; T.C = T.P = null; T.pubCache = null; T.sel = null; T.pov = false; MV.mode = 'view'; MV.mapRef = undefined; MV.mapKey = null; }
+function leaveRoom(){ setRuler(false); for (const u of T.unsub) try { u(); } catch (e){} T.unsub = []; T.room = null; T.role = null; T.C = T.P = null; T.pubCache = null; T.sel = null; T.pov = false; MV.mode = 'view'; MV.mapRef = undefined; MV.mapKey = null; }
 async function enterRoom(code, role, name, meta, charId){
   leaveRoom(); closeAllViews();
   Object.assign(T, {room: code, role, name: name || (role === 'dm' ? 'Майстер' : 'Гравець'), charId: role === 'dm' ? null : charId || null, quick: {}, news: {open: false, at: null}, files: {}, notes: {}, mine: {}, tasks: {}, dmSaved: {}, pubSaved: {}, pubFiles: new Set(), metaName: (meta && meta.name) || '', sel: null, pov: false});
@@ -98,7 +98,7 @@ function refreshNotes(){ if (!T.room || $('#app').hidden) return; aiSchedule(); 
 function renderEmpty(){ const el = $('#emptyMap'), v = V(); if (v.map){ el.hidden = true; return; } el.hidden = false;
   el.innerHTML = isDM() && !T.pov ? `<h2>Мапи ще немає</h2><p>Завантаж мапу з редактора «Сюзерен»: прямо з його бібліотеки в цьому браузері або збережений файл .json.</p><button class="btn primary" data-act="importMap">Завантажити мапу</button>`
     : `<h2>${esc(v.name)}</h2><p>Майстер ще не додав мапу. Журнал, роздатки й нотатки — кнопка «Журнал» унизу.</p>`; }
-function setPov(on){ T.pov = !!on; $('#povBtn').setAttribute('aria-pressed', String(T.pov)); if (T.pov && MV.mode !== 'view') setMode('view'); T.pubCache = null; refresh(); }
+function setPov(on){ T.pov = !!on; $('#povBtn').setAttribute('aria-pressed', String(T.pov)); if (T.pov && MV.mode !== 'view') setMode('view'); T.pubCache = null; refresh(); renderRuler(); }
 
 // ================= таймлайн =================
 function setDay(d){ if (!isFinite(d)) return; T.day = Math.round(d); refresh(); if (MV.mode === 'route') setMode('route'); }
@@ -185,13 +185,13 @@ function bindUI(){
     if (e.key === 'Escape'){ if (openDialogs.length){ openDialogs[openDialogs.length - 1].close(); return; } if (T.news.open){ ACT.newsToggle(); return; } if (!$('#viewer').hidden){ ACT.closeViewer(); return; } }
     if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
     if (openDialogs.length || !$('#viewer').hidden || !T.room) return;
-    if (e.key === 'Escape'){ if (MV.mode !== 'view'){ setMode('view'); renderTab(); } else if (T.sel) selectLoc(null); else $('#side').classList.remove('open'); }
+    if (e.key === 'Escape'){ if (RL.on) setRuler(false); else if (MV.mode !== 'view'){ setMode('view'); renderTab(); } else if (T.sel) selectLoc(null); else $('#side').classList.remove('open'); }
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight'){ const dir = e.key === 'ArrowLeft' ? -1 : 1; if (e.shiftKey) stepEvent(dir); else setDay(T.day + dir); e.preventDefault(); }
     else if ((e.code === 'KeyH') && dmView() && T.sel && !e.ctrlKey && !e.metaKey){ ACT.toggleHidden({id: T.sel}); }
     else if (e.key === '+' || e.key === '='){ mvZoomBy(1.3); } else if (e.key === '-'){ mvZoomBy(1 / 1.3); } else if (e.key === '0'){ mvFit(); } });
 }
 async function boot(){
-  bindUI(); mvInit(); bindLook();
+  bindUI(); mvInit(); bindLook(); bindRuler();
   if (SHOT){ setupShot(SHOT); return; }
   try { await initStore(); }
   catch (e){ console.error(e); openStart('', 'Не вдалося підключитися до сховища: ' + (e.message || e)); return; }

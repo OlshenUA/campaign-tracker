@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Kurale&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=Ruslan+Display&family=Philosopher:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/tracker.css?v=43">
+<link rel="stylesheet" href="css/tracker.css?v=44">
 </head>
 <body>
 <div class="app" id="app" hidden>
@@ -32,10 +32,12 @@
         <button class="btn solid" id="zoomIn" title="Наблизити" aria-label="Наблизити">+</button>
         <button class="btn solid" id="zoomOut" title="Віддалити" aria-label="Віддалити">−</button>
         <button class="btn solid" id="zoomFit" title="Уся мапа" aria-label="Уся мапа">⤢</button>
+        <button class="btn solid rulerbtn" id="rulerBtn" title="Лінійка: відстань і час у дорозі" aria-label="Лінійка: відстань і час у дорозі" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 16 16 3l5 5L8 21zM6.5 12.5l2 2M9.5 9.5l3 3M12.5 6.5l2 2"/></svg></button>
         <button class="btn solid lookbtn" id="lookBtn" title="Вигляд мапи: кольори суші й води (лише для тебе)" aria-label="Вигляд мапи" aria-expanded="false">⚙</button>
       </div>
       <div class="layerbox" id="layerBox" hidden></div>
       <div class="lookpanel" id="lookPanel" hidden></div>
+      <div class="lookpanel rulerpanel" id="rulerPanel" hidden></div>
       <div class="modechip" id="modeChip" hidden></div>
       <button class="btn primary hud-journal" id="jBtn" data-act="journalWin" title="Журнал кампанії: хроніка, знання, роздатки">📖 Журнал</button>
       <button class="hud-agents" id="agBtn" data-act="agentsWin" title="Агенти (лише майстру)">Агенти</button>
@@ -57,31 +59,32 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- порядок важливий: класичні скрипти, спільний глобальний простір -->
-<script src="js/config.js?v=43"></script>
-<script src="js/editor-shim.js?v=43"></script>
-<script src="js/editor/core.js?v=43"></script>
-<script src="js/editor/render.js?v=43"></script>
-<script src="js/editor/nature.js?v=43"></script>
-<script src="js/editor/rifts.js?v=43"></script>
-<script src="js/editor/labels.js?v=43"></script>
-<script src="js/editor/layers.js?v=43"></script>
-<script src="js/editor/generators.js?v=43"></script>
-<script src="js/util.js?v=43"></script>
-<script src="js/calendar.js?v=43"></script>
-<script src="js/model.js?v=43"></script>
-<script src="js/store.js?v=43"></script>
-<script src="js/mapview.js?v=43"></script>
-<script src="js/look.js?v=43"></script>
-<script src="js/panels.js?v=43"></script>
-<script src="js/dialogs.js?v=43"></script>
-<script src="js/dossier.js?v=43"></script>
-<script src="js/hud.js?v=43"></script>
-<script src="js/tasks.js?v=43"></script>
-<script src="js/agents.js?v=43"></script>
-<script src="js/brief.js?v=43"></script>
-<script src="js/help.js?v=43"></script>
-<script src="js/yearcal.js?v=43"></script>
-<script src="js/shots.js?v=43"></script>
-<script src="js/app.js?v=43"></script>
+<script src="js/config.js?v=44"></script>
+<script src="js/editor-shim.js?v=44"></script>
+<script src="js/editor/core.js?v=44"></script>
+<script src="js/editor/render.js?v=44"></script>
+<script src="js/editor/nature.js?v=44"></script>
+<script src="js/editor/rifts.js?v=44"></script>
+<script src="js/editor/labels.js?v=44"></script>
+<script src="js/editor/layers.js?v=44"></script>
+<script src="js/editor/generators.js?v=44"></script>
+<script src="js/util.js?v=44"></script>
+<script src="js/calendar.js?v=44"></script>
+<script src="js/model.js?v=44"></script>
+<script src="js/store.js?v=44"></script>
+<script src="js/mapview.js?v=44"></script>
+<script src="js/look.js?v=44"></script>
+<script src="js/ruler.js?v=44"></script>
+<script src="js/panels.js?v=44"></script>
+<script src="js/dialogs.js?v=44"></script>
+<script src="js/dossier.js?v=44"></script>
+<script src="js/hud.js?v=44"></script>
+<script src="js/tasks.js?v=44"></script>
+<script src="js/agents.js?v=44"></script>
+<script src="js/brief.js?v=44"></script>
+<script src="js/help.js?v=44"></script>
+<script src="js/yearcal.js?v=44"></script>
+<script src="js/shots.js?v=44"></script>
+<script src="js/app.js?v=44"></script>
 </body>
 </html>
