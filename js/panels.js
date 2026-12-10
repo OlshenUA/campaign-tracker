@@ -65,7 +65,7 @@ const shareOf = (n, priv) => priv ? 'me' : n && n.share === 'party' ? 'party' : 
 const shareRadios = (cur, noParty) => `<div class="field"><span>Хто бачить</span><div class="toolrow share">${SHARE.filter(([k]) => !noParty || k !== 'party').map(([k, t]) => `<label class="check" style="margin:0"><input type="radio" name="nShare" value="${k}" ${k === cur ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div></div>`;
 // Записати нотатку/лист туди, де її бачать ті, кого вибрано (переносить між notes/ і mine/).
 async function saveShared(id, wasPriv, share, rec){ const R = roomPath(T.room), up = {}, toPriv = share === 'me';
-  if (share === 'party') rec.share = 'party'; else delete rec.share;
+  if (share === 'party') rec.share = 'party'; else delete rec.share; if (isDM()) rec.dm = Date.now();   // dm — від майстра: для гравців «нове» (unread.js)
   up[`${R}/${toPriv ? 'mine/' + store.uid : 'notes'}/${id}`] = rec; if (wasPriv !== null && wasPriv !== toPriv) up[`${R}/${wasPriv ? 'mine/' + store.uid : 'notes'}/${id}`] = null;
   await store.update(up); }
 function allNotes(){ const out = []; for (const id in T.notes || {}){ const n = T.notes[id]; if (n && typeof n === 'object' && !n.desc && !n.letter && seeNote(n)) out.push(Object.assign({id}, n)); } for (const id in T.mine || {}){ const n = T.mine[id]; if (n && typeof n === 'object' && !n.quick && !n.letter && seeNote(n)) out.push(Object.assign({id, private: true}, n)); } return out; }

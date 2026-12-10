@@ -4,6 +4,7 @@
 // {id, uid /* хто створив */, by /* підпис */, title, text, source /* хто дав: персонаж гравця, НІП… */,
 //  got: {day, session} /* отримано */, done: bool, failed: bool /* провалено (done тоді false) */, doneAt: {day, session} /* коли завершено: виконано чи провалено */,
 //  reward /* нагорода: пише лише майстер, гравці бачать, коли завдання виконано */,
+//  dm: час останньої зміни майстром (за ним завдання «нове» для гравців, unread.js),
 //  steps: [{id, text, done, failed}], for: [id персонажів] /* особисте; порожньо — увесь загін */, created, updated}
 // Особисте (не для всього загону) бачать лише ці персонажі й майстер і воно стоїть на їхньому аркуші. Фільтр інтерфейсу, як і решта особистого.
 
@@ -44,7 +45,11 @@ function tasksBody(v){ const ts = allTasks(v), act = ts.filter(t => !stOf(t)), f
 
 // ---------- запис ----------
 async function saveTask(id, rec){
-  rec = JSON.parse(JSON.stringify(rec)); T.tasks = Object.assign({}, T.tasks, {[id]: rec}); urSeen(['t:' + id], true); renderView();   // одразу на екрані, база підтвердить
+  rec = JSON.parse(JSON.stringify(rec)); const was = (T.tasks || {})[id]; if (was && was.dm) rec.dm = was.dm;
+  // Нагорода відкритого завдання — ще таємниця: якщо майстер змінив лише її, гравцям не світимо.
+  const at = w => [w && w.day != null ? w.day : null, w && w.session || null], seen = t => JSON.stringify([t.title, t.text || '', t.source || '', at(t.got), stOf(t), at(t.doneAt), arrOf(t.steps).map(s => [s.text, stOf(s)]), arrOf(t.for), stOf(t) === 1 ? t.reward || '' : '']);
+  if (isDM() && (!was || seen(was) !== seen(rec))) rec.dm = Date.now();
+  T.tasks = Object.assign({}, T.tasks, {[id]: rec}); urSeen(['t:' + id], true); renderView();   // одразу на екрані, база підтвердить
   try { await store.set(roomPath(T.room, 'tasks/' + id), rec); }
   catch (e){ console.error(e); toast(isPerm(e) ? (isDM() ? 'База не дозволяє завдання: онови правила (database.rules.json → Firebase → Rules → Publish)' : 'Не вдалося зберегти: майстру треба оновити правила бази') : 'Не вдалося зберегти: ' + (e.message || e)); }
 }
