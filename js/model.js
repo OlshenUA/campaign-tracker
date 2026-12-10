@@ -55,7 +55,7 @@ function migrateCampaign(C){
   if (C.map && Array.isArray(C.map.shapes) && (C.map.layer | 0)) normalizeMap(C.map);
   if (!C.parties.length) C.parties.push({id: 'g1', name: 'Загін', color: PARTY_COLORS[0]});
   for (const e of C.entries){ if (!Array.isArray(e.locs)) e.locs = []; if (!Array.isArray(e.chars)) e.chars = []; if (!Array.isArray(e.docs)) e.docs = []; }
-  C.v = CAMPAIGN_V; return C;
+  fixMonthGen(C.calendar); C.v = CAMPAIGN_V; return C;
 }
 
 // Мапа з редактора: масиви на місці, у кожного елемента є id (s… — фігури, d… — штампи й тексти).
