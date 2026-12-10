@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Kurale&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=Ruslan+Display&family=Philosopher:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/tracker.css?v=44">
+<link rel="stylesheet" href="css/tracker.css?v=45">
 </head>
 <body>
 <div class="app" id="app" hidden>
@@ -46,9 +46,11 @@
       <div class="busy" id="busy">Малюю мапу…</div>
       <button class="btn primary sidetoggle" id="sideBtn">Панель</button>
       <div class="viewer" id="viewer" hidden></div>
+      <button class="btn primary vclose" data-act="closeViewer">× Закрити</button>
       <div class="news" id="news" hidden></div>
     </div>
     <aside class="side" id="side">
+      <button class="x sidex" id="sideX" title="Закрити панель" aria-label="Закрити панель">×</button>
       <nav class="tabs" id="tabs" role="tablist"></nav>
       <div class="tabbody" id="tabBody"></div>
     </aside>
@@ -59,32 +61,34 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- порядок важливий: класичні скрипти, спільний глобальний простір -->
-<script src="js/config.js?v=44"></script>
-<script src="js/editor-shim.js?v=44"></script>
-<script src="js/editor/core.js?v=44"></script>
-<script src="js/editor/render.js?v=44"></script>
-<script src="js/editor/nature.js?v=44"></script>
-<script src="js/editor/rifts.js?v=44"></script>
-<script src="js/editor/labels.js?v=44"></script>
-<script src="js/editor/layers.js?v=44"></script>
-<script src="js/editor/generators.js?v=44"></script>
-<script src="js/util.js?v=44"></script>
-<script src="js/calendar.js?v=44"></script>
-<script src="js/model.js?v=44"></script>
-<script src="js/store.js?v=44"></script>
-<script src="js/mapview.js?v=44"></script>
-<script src="js/look.js?v=44"></script>
-<script src="js/ruler.js?v=44"></script>
-<script src="js/panels.js?v=44"></script>
-<script src="js/dialogs.js?v=44"></script>
-<script src="js/dossier.js?v=44"></script>
-<script src="js/hud.js?v=44"></script>
-<script src="js/tasks.js?v=44"></script>
-<script src="js/agents.js?v=44"></script>
-<script src="js/brief.js?v=44"></script>
-<script src="js/help.js?v=44"></script>
-<script src="js/yearcal.js?v=44"></script>
-<script src="js/shots.js?v=44"></script>
-<script src="js/app.js?v=44"></script>
+<script src="js/config.js?v=45"></script>
+<script src="js/editor-shim.js?v=45"></script>
+<script src="js/editor/core.js?v=45"></script>
+<script src="js/editor/render.js?v=45"></script>
+<script src="js/editor/nature.js?v=45"></script>
+<script src="js/editor/rifts.js?v=45"></script>
+<script src="js/editor/labels.js?v=45"></script>
+<script src="js/editor/layers.js?v=45"></script>
+<script src="js/editor/generators.js?v=45"></script>
+<script src="js/util.js?v=45"></script>
+<script src="js/calendar.js?v=45"></script>
+<script src="js/model.js?v=45"></script>
+<script src="js/store.js?v=45"></script>
+<script src="js/mapview.js?v=45"></script>
+<script src="js/look.js?v=45"></script>
+<script src="js/ruler.js?v=45"></script>
+<script src="js/panels.js?v=45"></script>
+<script src="js/dialogs.js?v=45"></script>
+<script src="js/dossier.js?v=45"></script>
+<script src="js/hud.js?v=45"></script>
+<script src="js/tasks.js?v=45"></script>
+<script src="js/agents.js?v=45"></script>
+<script src="js/brief.js?v=45"></script>
+<script src="js/seen-base.js?v=45"></script>
+<script src="js/unread.js?v=45"></script>
+<script src="js/help.js?v=45"></script>
+<script src="js/yearcal.js?v=45"></script>
+<script src="js/shots.js?v=45"></script>
+<script src="js/app.js?v=45"></script>
 </body>
 </html>

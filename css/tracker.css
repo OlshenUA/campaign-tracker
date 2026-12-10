@@ -824,3 +824,36 @@ h3.lore-t .btn{margin-left:auto}
 .ag-rp{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;font-size:13px}
 .chapter.ag-gone > h2{opacity:.6}
 @media (max-width:860px){ .hud-agents{bottom:calc(50% + 76px);font-size:13px;padding:10px 6px} .ag-cols{grid-template-columns:1fr} }
+
+/* ---------- закрити вікно: хрестик завжди на місці, на телефоні — великий, ще й кнопка внизу ---------- */
+.vclose,.sidex{display:none}
+.lk-head{position:sticky;z-index:2}
+.lk-head{top:-10px;margin:-10px -12px 6px;padding:10px 12px 2px;background:var(--panel)}
+.news-body{padding-top:0}
+.news-head{position:sticky;top:0;z-index:2;background:var(--paper);padding-top:10px;margin:0 -16px 10px;padding-left:16px;padding-right:10px}
+.stage{overflow:clip}   /* інакше фокус у полі міг прокрутити сцену разом із шапкою вікна */
+@media (max-width:860px){
+  .viewer .x,.pop .x,.cardhead .x,.lookpanel .x,.news .x,.sidex{flex:0 0 auto;width:40px;height:40px;padding:0;font-size:26px;opacity:1;background:var(--panel2);border:1px solid var(--line);border-radius:8px}
+  .viewer .vhead{padding:8px 10px}
+  .viewer .vhead .vtitle,.viewer .vhead .bigtabs,.viewer.doc .vhead h3{order:0;flex:1 1 calc(100% - 56px)}
+  .viewer .vtitle h3{flex:none}
+  .viewer.doc .vhead h3{white-space:normal}
+  .viewer:not([hidden]) ~ .vclose{display:block;position:absolute;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:12;min-height:40px;padding:4px 22px;box-shadow:0 4px 16px rgba(30,18,6,.5)}
+  .viewer .vbody,.viewer .vbody.book,.viewer.float > .vbody.book{padding-bottom:76px}
+  .sidex{display:block;position:absolute;right:12px;top:-48px;box-shadow:0 2px 10px rgba(40,25,10,.4)}
+  .side:not(.open) .sidex{visibility:hidden}
+}
+/* ---------- нове для гравця (unread.js) ---------- */
+.tbadge.new{box-shadow:0 0 0 2px var(--panel2)}
+.hud-journal,.hud-status{--dot:#fff}
+.hud-journal .tbadge{background:var(--panel2);color:var(--accent);box-shadow:none;margin-left:8px;vertical-align:3px}
+.hud-status .tbadge{writing-mode:horizontal-tb;margin:8px 0 0}
+.bigtab .tbadge{vertical-align:4px;box-shadow:none}
+.udot::after{content:'';display:inline-block;flex:0 0 auto;width:9px;height:9px;margin-left:6px;border-radius:50%;background:var(--accent);vertical-align:1px}
+.doc,.charbtn{position:relative}
+.doc.udot::after,.charbtn.udot::after{position:absolute;top:6px;right:6px;width:12px;height:12px;margin:0;box-shadow:0 0 0 2px var(--panel2)}
+.is-new{background:rgba(196,140,40,.16)!important;box-shadow:0 0 0 6px rgba(196,140,40,.16);border-radius:2px}
+.is-new.unread{box-shadow:0 0 0 6px rgba(196,140,40,.16),-9px 0 0 0 var(--accent)}
+.ur-all{display:block;margin:4px auto 0}
+.ur-all.off{visibility:hidden}
+@media (max-width:860px){ .is-new.unread{box-shadow:0 0 0 6px rgba(196,140,40,.16),-8px 0 0 0 var(--accent)} .toc a.sub.udot{display:inline-block} }

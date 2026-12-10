@@ -12,7 +12,7 @@ function authorName(){ if (isDM()) return 'Майстер'; const c = myChar(); 
 function charFace(c, cls){ const col = esc(c.color || '#8a6a3a');
   return c.img ? `<img class="face ${cls || ''}" src="${esc(srcUrl(c.img))}" alt="" style="border-color:${col}" loading="lazy">`
     : `<span class="face ${cls || ''}" style="border-color:${col};background:${col}26">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</span>`; }
-function renderHud(){ $('#app').classList.toggle('player', !dmView()); renderChars(); renderNews(); updateRole(); renderAgBtn(); }
+function renderHud(){ $('#app').classList.toggle('player', !dmView()); renderChars(); renderNews(); updateRole(); renderAgBtn(); urHud(); }
 // кнопка «Агенти» (лише майстру): червона цифра — нагадування, що чекають рішення
 function renderAgBtn(){ const b = $('#agBtn'); if (!b) return; const n = dmView() ? agAlarm(T.C) : 0; b.innerHTML = 'Агенти' + (n ? `<b class="tbadge">${n}</b>` : ''); b.title = n ? `Агенти: ${plural(n, 'нагадування', 'нагадування', 'нагадувань')}` : 'Агенти: плани фракцій і осіб (лише майстру)'; }
 // Короткий опис персонажа: якщо гравець його змінив — нотатка notes/d_<id> {desc: true}, інакше c.text від майстра.
@@ -80,7 +80,7 @@ function charSheetHtml(id){
   const tk = allTasks(v).filter(t => personal(v, t.for, id));
   if (full && tk.length) ch += chapter('tasks', 'Завдання', tk.map(t => taskHtml(v, t, {noToc: true})).join(''), {sub: 'лише ' + (me ? 'твої' : 'цього персонажа') + ', не всього загону'});
   if (full && ds.length) ch += chapter('docs', 'Роздатки', docGrid(v, ds));
-  if (full && lore.length) ch += chapter('lore', 'Знання', `<div class="chips">${lore.map(l => `<button class="chip" data-act="loreOpen" data-id="${esc(l.id)}">📜 ${esc(l.title || 'Без назви')}</button>`).join('')}</div>`);
+  if (full && lore.length) ch += chapter('lore', 'Знання', `<div class="chips">${lore.map(l => `<button class="chip" data-act="loreOpen" data-id="${esc(l.id)}" data-ud="l:${esc(l.id)}">📜 ${esc(l.title || 'Без назви')}</button>`).join('')}</div>`);
   if (dmv && c.secret) ch += chapter('secret', 'Таємне', `<div class="secret md">${md(c.secret)}</div>`);
   return `<div class="vhead"><div class="vtitle"><small class="vkind">Персонаж</small><h3>${esc(c.name)}</h3></div>
     ${dmv ? `<button class="btn solid small" data-act="editChar" data-id="${esc(id)}">✎ Персонаж</button>` : ''}${!isDM() && !me ? `<button class="btn solid small" data-act="playAs" data-id="${esc(id)}" title="Підписувати мої нотатки цим персонажем">🎭 Це мій персонаж</button>` : ''}
@@ -98,7 +98,7 @@ function allLetters(){ const out = [];
   return out.sort((a, b) => ((a.day ?? 1e12) - (b.day ?? 1e12)) || (a.created || 0) - (b.created || 0)); }
 function letterHtml(v, n){ const mine = myNote(n), canDel = mine || isDM(), t = n.text || '', long = t.length > 450 || t.split(String.fromCharCode(10)).length > 7, open = !!(T.openLetters || {})[n.id];
   const dates = [sessionOf(v, n.session) ? 'сесія ' + sessionOf(v, n.session).n : '', n.day != null ? 'написано ' + fmtDay(v, n.day, true) : '', n.sent != null ? 'надіслано ' + fmtDay(v, n.sent, true) : 'не надіслано'].filter(Boolean).join(' · ');
-  return `<article class="letter ${n.private ? 'private' : ''} ${long && !open ? 'closed' : ''}"><div class="emeta"><b>✉ ${n.to ? 'Кому: ' + esc(n.to) : 'Без адресата'}</b> · <span>${esc(dates)}</span>${n.private ? ' · <span class="badge">лише для мене</span>' : ''}
+  return `<article class="letter ${n.private ? 'private' : ''} ${long && !open ? 'closed' : ''}" data-u="n:${esc(n.id)}"><div class="emeta"><b>✉ ${n.to ? 'Кому: ' + esc(n.to) : 'Без адресата'}</b> · <span>${esc(dates)}</span>${n.private ? ' · <span class="badge">лише для мене</span>' : ''}
     <span class="etools">${mine ? `<button class="btn small" data-act="editLetter" data-id="${esc(n.id)}" data-priv="${n.private ? 1 : ''}" title="Змінити">✎</button>` : ''}${canDel ? `<button class="btn small" data-act="delNote" data-id="${esc(n.id)}" data-priv="${n.private ? 1 : ''}" title="Видалити">🗑</button>` : ''}</span></div>
     <div class="md ltext">${md(n.text || '')}</div>${long ? `<button class="link ltog" data-act="letterToggle" data-id="${esc(n.id)}">${open ? 'Згорнути ▴' : 'Розгорнути ▾'}</button>` : ''}</article>`; }
 // Довгий лист показується згорнутим (кілька рядків); стан — T.openLetters, тож переживає перемальовування.
@@ -150,21 +150,23 @@ function whoChecks(C, sel, attr){ return C.chars.length ? `<div class="checks">$
 
 // ---------- газета ----------
 function newsList(v){ return (v.news || []).slice().sort((a, b) => (b.day ?? -1e9) - (a.day ?? -1e9)); }
+const NEWS_X = '<button class="x" data-act="newsToggle" title="Закрити новини" aria-label="Закрити новини">×</button>';
 function renderNews(){
   const v = V(), ns = newsList(v), dmv = dmView(), el = $('#news'); el.hidden = !ns.length && !dmv; if (el.hidden) return;
   const n = ns.find(x => x.id === T.news.at) || ns[0]; T.news.at = n ? n.id : null; const i = n ? ns.indexOf(n) : -1;
-  const fresh = !isDM() && ns[0] && ns[0].id !== lsGet('news-seen:' + T.room);
+  if (T.news.open && n) urSeen(['w:' + n.id]);
+  const newAt = arr => arr.some(x => isNew('w:' + x.id)) ? 'udot' : '';   // непрочитані випуски старіші / новіші за відкритий
   el.classList.toggle('open', !!T.news.open);
-  el.innerHTML = `<div class="news-body">${n ? `<div class="news-head"><button class="btn small" data-act="newsStep" data-k="1" ${i >= ns.length - 1 ? 'disabled' : ''} title="Попередній випуск">◀</button>
+  el.innerHTML = `<div class="news-body">${n ? `<div class="news-head"><button class="btn small ${newAt(ns.slice(i + 1))}" data-act="newsStep" data-k="1" ${i >= ns.length - 1 ? 'disabled' : ''} title="Попередній випуск">◀</button>
       <div class="news-t"><b>${esc(n.title || 'Газета')}</b><small>${n.day != null ? esc(fmtDay(v, n.day)) : ''}${n.hidden && dmv ? ' · <span class="sec">гравці ще не бачать</span>' : ''}</small></div>
-      <button class="btn small" data-act="newsStep" data-k="-1" ${i <= 0 ? 'disabled' : ''} title="Новіший випуск">▶</button>${dmv ? `<button class="btn small" data-act="editNews" data-id="${esc(n.id)}" title="Змінити випуск">✎</button>` : ''}</div>
+      <button class="btn small ${newAt(ns.slice(0, i))}" data-act="newsStep" data-k="-1" ${i <= 0 ? 'disabled' : ''} title="Новіший випуск">▶</button>${dmv ? `<button class="btn small" data-act="editNews" data-id="${esc(n.id)}" title="Змінити випуск">✎</button>` : ''}${NEWS_X}</div>
     ${n.src ? `<img class="news-img" src="${esc(srcUrl(n.src))}" alt="${esc(n.title || '')}">` : ''}
-    ${n.text ? `<div class="md">${md(n.text)}</div>` : ''}` : '<p class="muted">Новин ще немає. Майстер: «+ Випуск».</p>'}
+    ${n.text ? `<div class="md">${md(n.text)}</div>` : ''}` : `<div class="news-head"><div class="news-t"><b>Новини</b></div>${NEWS_X}</div><p class="muted">Новин ще немає. Майстер: «+ Випуск».</p>`}
     <div class="news-foot">${ns.length > 1 ? `<span class="muted">випуск ${ns.length - i} з ${ns.length}</span>` : ''}<span class="spacer"></span>${dmv ? '<button class="btn solid small" data-act="newNews">+ Випуск</button>' : ''}</div></div>
-    <button class="news-tab ${fresh ? 'fresh' : ''}" data-act="newsToggle" aria-expanded="${!!T.news.open}" title="${T.news.open ? 'Сховати новини' : 'Новини'}">📰 <span>Новини</span> ${T.news.open ? '▴' : '▾'}</button>`; }
-ACT.newsToggle = () => { T.news.open = !T.news.open; if (T.news.open){ const ns = newsList(V()); if (ns[0]) lsSet('news-seen:' + T.room, ns[0].id); } renderNews(); };
+    <button class="news-tab ${urCount(['news']) ? 'fresh' : ''}" data-act="newsToggle" aria-expanded="${!!T.news.open}" title="${T.news.open ? 'Сховати новини' : 'Новини'}">📰 <span>Новини</span> ${T.news.open ? '▴' : '▾'}</button>`; }
+ACT.newsToggle = (d = {}) => { T.news.open = !T.news.open; if (T.news.open){ const x = newsList(V()).find(n => isNew('w:' + n.id)); if (x && !d.keep) T.news.at = x.id; } renderNews(); urWatch(); };
 ACT.newsStep = d => { const ns = newsList(V()), j = ns.findIndex(x => x.id === T.news.at) + (+d.k); if (ns[j]){ T.news.at = ns[j].id; renderNews(); } };
-ACT.newsOpen = d => { T.news.at = d.id; if (!T.news.open) ACT.newsToggle(); else renderNews(); };
+ACT.newsOpen = d => { T.news.at = d.id; if (!T.news.open) ACT.newsToggle({keep: true}); else renderNews(); };
 ACT.newNews = () => editNews(null);
 ACT.editNews = d => editNews(d.id);
 function editNews(id){
@@ -208,9 +210,9 @@ const isFaction = s => s.kind === 'relation' && s.rtype !== 'person';
 const facOf = (v, s) => s.kind === 'relation' && s.rtype === 'person' && s.faction ? (v.status || []).find(x => x.id === s.faction && isFaction(x)) : null;
 function statusItemHtml(v, s, o){ o = o || {}; const dmv = dmView(), who = (s.who || []).map(id => charChip(v, id)).join(''), fac = facOf(v, s), rel = s.kind === 'relation', person = rel && s.rtype === 'person';
   const nm = o.members ? o.members.length : 0, open = !!(T.stOpen || {})[s.id];
-  const tog = nm ? `<button class="btn small st-tog" data-act="facToggle" data-id="${esc(s.id)}" aria-expanded="${open}" title="${open ? 'Згорнути' : 'Показати людей фракції'}">${open ? '▾' : '▸'} ${plural(nm, 'персонаж', 'персонажі', 'персонажів')}</button>` : '';
+  const tog = nm ? `<button class="btn small st-tog" data-act="facToggle" data-id="${esc(s.id)}" data-ud="${o.members.map(x => 's:' + esc(x.id)).join(' ')}" aria-expanded="${open}" title="${open ? 'Згорнути' : 'Показати людей фракції'}">${open ? '▾' : '▸'} ${plural(nm, 'персонаж', 'персонажі', 'персонажів')}</button>` : '';
   const chips = `${who || (rel ? '' : '<span class="chip static">увесь загін</span>')}${s.loc && elById(v, s.loc) ? locChip(v, s.loc) : ''}${s.hidden && dmv ? '<span class="chip static sec">приховано від гравців</span>' : ''}`;
-  return `<article class="st-item ${o.member ? 'member' : ''} ${person ? 'person' : ''} ${s.hidden && dmv ? 'is-hidden' : ''}">${s.img ? `<img class="st-img" src="${esc(srcUrl(s.img))}" alt="" data-act="imgOpen" data-src="${esc(s.img)}" data-title="${esc(s.title || '')}" title="Клік — збільшити">` : ''}
+  return `<article class="st-item ${o.member ? 'member' : ''} ${person ? 'person' : ''} ${s.hidden && dmv ? 'is-hidden' : ''}" data-u="s:${esc(s.id)}">${s.img ? `<img class="st-img" src="${esc(srcUrl(s.img))}" alt="" data-act="imgOpen" data-src="${esc(s.img)}" data-title="${esc(s.title || '')}" title="Клік — збільшити">` : ''}
     <div class="st-main"><div class="st-top"><h5 ${o.member ? '' : `class="toc-sub" data-title="${esc(s.title || 'Без назви')}"`}>${s.kind === 'relation' && !o.member ? `<small class="st-type">${s.rtype === 'person' ? 'персонаж' + (fac && !o.member ? ' · ' + esc(fac.title) : '') : 'фракція'}</small>` : ''}${esc(s.title || 'Без назви')}</h5>${rel ? relBadges(v, s) : ''}${tog}${dmv ? `<button class="btn small" data-act="editStatus" data-id="${esc(s.id)}" title="Змінити">✎</button>` : ''}</div>
       ${chips ? `<div class="chips">${chips}</div>` : ''}
       ${s.text ? `<div class="md">${md(s.text)}</div>` : ''}${dmv && s.secret ? `<div class="secret md">${md(s.secret)}</div>` : ''}</div></article>`; }
@@ -296,9 +298,9 @@ function loreBody(v){ const dmv = dmView(), ls = loreFor(v);
   // майстру — ↑ ↓ біля секцій і статей (порядок бачать і гравці)
   const secs = loreSecOrder(v, ls), arrows = (act, attr, i, n, what) => dmv && n > 1 ? `<button class="btn solid small mv" data-act="${act}" ${attr} data-dir="-1" title="${what} вище" ${i === 0 ? 'disabled' : ''}>↑</button><button class="btn solid small mv" data-act="${act}" ${attr} data-dir="1" title="${what} нижче" ${i === n - 1 ? 'disabled' : ''}>↓</button>` : '';
   const tools = (l, arr) => (dmv ? ' ' : '') + arrows('moveLore', `data-id="${esc(l.id)}"`, arr.indexOf(l), arr.length, 'Статтю') + loreParts(v, l).tools;
-  if (secs.length === 1 && !secs[0]) return ls.map(l => { const p = loreParts(v, l); return chapter('k' + l.id, l.title || 'Без назви', p.body, {cls: l.hidden && dmv ? 'is-hidden' : '', sub: p.sub, tools: tools(l, ls)}); }).join('');
+  if (secs.length === 1 && !secs[0]) return ls.map(l => { const p = loreParts(v, l); return chapter('k' + l.id, l.title || 'Без назви', p.body, {cls: l.hidden && dmv ? 'is-hidden' : '', sub: p.sub, tools: tools(l, ls), u: 'l:' + l.id}); }).join('');
   const item = (l, arr) => { const p = loreParts(v, l);
-    return `<article class="lore-item ${l.hidden && dmv ? 'is-hidden' : ''}" id="ch-k${esc(l.id)}"><h3 class="toc-sub lore-t" data-title="${esc(l.title || 'Без назви')}">${esc(l.title || 'Без назви')}${p.sub ? `<small>${esc(p.sub)}</small>` : ''}${tools(l, arr)}</h3>${p.body}</article>`; };
+    return `<article class="lore-item ${l.hidden && dmv ? 'is-hidden' : ''}" id="ch-k${esc(l.id)}" data-u="l:${esc(l.id)}"><h3 class="toc-sub lore-t" data-title="${esc(l.title || 'Без назви')}">${esc(l.title || 'Без назви')}${p.sub ? `<small>${esc(p.sub)}</small>` : ''}${tools(l, arr)}</h3>${p.body}</article>`; };
   return secs.map((s, i) => { const arr = ls.filter(l => loreSec(l) === s);
     return chapter('ks' + (s ? i + 1 : ''), s || 'Загальне', arr.map(l => item(l, arr)).join(''), {sub: plural(arr.length, 'запис', 'записи', 'записів'),
       tools: dmv ? ` ${arrows('moveLoreSec', `data-s="${esc(s)}"`, i, secs.length, 'Секцію')}<button class="btn solid small" data-act="newLore" data-section="${esc(s)}">+ сюди</button>` : ''}); }).join(''); }

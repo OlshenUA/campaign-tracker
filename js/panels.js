@@ -30,7 +30,7 @@ ACT.tab = d => { T.tab = d.tab; renderTabs(); renderTab(); $('#tabBody').scrollT
 // ---------- дрібні шматки розмітки ----------
 function locChip(v, id){ if (!elById(v, id)) return ''; const hid = dmView() && elHidden(T.C, id); return `<button class="chip ${hid ? 'hid' : ''}" data-act="loc" data-id="${esc(id)}" title="Показати на мапі">📍 ${esc(elName(v, id))}</button>`; }
 function charChip(v, id){ const c = charOf(v, id); if (!c) return ''; return `<span class="chip static ${c.hidden && dmView() ? 'hid' : ''}"><span class="dot" style="background:${esc(c.color || '#888')}"></span>${esc(c.name)}</span>`; }
-function docChip(v, id){ const d = docOf(v, id); if (!d) return ''; return `<button class="chip ${d.hidden && dmView() ? 'hid' : ''}" data-act="doc" data-id="${esc(id)}">${d.type === 'image' ? '🖼' : '📜'} ${esc(d.title || 'Без назви')}</button>`; }
+function docChip(v, id){ const d = docOf(v, id); if (!d) return ''; return `<button class="chip ${d.hidden && dmView() ? 'hid' : ''}" data-act="doc" data-id="${esc(id)}" data-ud="d:${esc(id)}">${d.type === 'image' ? '🖼' : '📜'} ${esc(d.title || 'Без назви')}</button>`; }
 // Записи того самого дня й виду (у досьє — лише цього місця): між ними можна міняти порядок.
 // Зачіпки й пам'ятні моменти показуються окремими блоками, тож події переставляються лише між подіями.
 const sameDay = (v, en, at) => (v.entries || []).filter(e => (e.day ?? null) === (en.day ?? null) && entryKind(e) === entryKind(en) && (!at || (e.locs || []).includes(at)));
@@ -41,7 +41,7 @@ ACT.moveEntry = d => { const C = T.C, en = C.entries.find(e => e.id === d.id); i
   all.forEach((e, k) => { e.seq = k + 1; }); changed(); };
 function entryHtml(v, en, o){ o = o || {}; const ses = sessionOf(v, en.session), dmv = dmView();
   const locs = (en.locs || []).filter(id => id !== o.at).map(id => locChip(v, id)).join(''), chars = (en.chars || []).map(id => charChip(v, id)).join(''), docs = (en.docs || []).map(id => docChip(v, id)).join('');
-  return `<article class="entry k-${entryKind(en)} ${en.done ? 'done' : ''} ${en.hidden ? 'is-hidden' : ''} ${o.later && en.day > T.day ? 'later' : ''}">
+  return `<article class="entry k-${entryKind(en)} ${en.done ? 'done' : ''} ${en.hidden ? 'is-hidden' : ''} ${o.later && en.day > T.day ? 'later' : ''}" data-u="e:${esc(en.id)}">
     <div class="emeta"><button class="link" data-act="goDay" data-day="${en.day}" title="Перейти до цієї дати на таймлайні">${esc(fmtDay(v, en.day))}</button>${ses && !o.noSes ? ` · <span>сесія ${esc(ses.n)}</span>` : ''}${en.hidden && dmv ? ' · <span class="sec">приховано</span>' : ''}
     ${dmv ? `<span class="etools">${sameDayCount(v, en, o.at) > 1 ? `<button class="btn small" data-act="moveEntry" data-id="${en.id}" data-dir="-1" ${o.at ? `data-at="${esc(o.at)}"` : ''} title="Вище (раніше того ж дня)">↑</button><button class="btn small" data-act="moveEntry" data-id="${en.id}" data-dir="1" ${o.at ? `data-at="${esc(o.at)}"` : ''} title="Нижче (пізніше того ж дня)">↓</button>` : ''}<button class="btn small" data-act="editEntry" data-id="${en.id}" title="Змінити">✎</button></span>` : ''}</div>
     ${kindBadge(en)}${en.title ? `<h5>${esc(en.title)}</h5>` : ''}
@@ -52,7 +52,7 @@ function entryHtml(v, en, o){ o = o || {}; const ses = sessionOf(v, en.session),
 function noteAuthor(v, n){ const c = n.char && charOf(v, n.char); return c ? `<button class="nauthor" data-act="charSheet" data-id="${esc(c.id)}" title="Аркуш персонажа">${charFace(c, 'xs')}<b>${esc(c.name)}</b></button>` : `<b>${esc(n.author || 'Гравець')}</b>`; }
 function noteHtml(v, n, o){ o = o || {}; const mine = myNote(n), canDel = mine || isDM();
   const meta = [o.noAuthor ? '' : noteAuthor(v, n), n.day != null ? `<button class="link" data-act="goDay" data-day="${n.day}">${esc(fmtDay(v, n.day, true))}</button>` : '', `<span title="Коли написано">${esc(fmtReal(n.updated || n.created))}</span>`, n.about && !o.noAbout && charOf(v, n.about) ? 'про ' + esc(charOf(v, n.about).name) : ''].filter(Boolean).join(' · ');
-  return `<div class="note ${mine ? 'mine' : ''} ${n.private ? 'private' : ''}"><div class="emeta">${meta}${n.private ? ' · <span class="badge">лише для мене</span>' : n.share === 'party' ? ' · <span class="badge">бачить загін</span>' : ''}
+  return `<div class="note ${mine ? 'mine' : ''} ${n.private ? 'private' : ''}" data-u="n:${esc(n.id)}"><div class="emeta">${meta}${n.private ? ' · <span class="badge">лише для мене</span>' : n.share === 'party' ? ' · <span class="badge">бачить загін</span>' : ''}
     <span class="etools">${mine ? `<button class="btn small" data-act="editNote" data-id="${n.id}" data-priv="${n.private ? 1 : ''}" title="Змінити">✎</button>` : ''}${canDel ? `<button class="btn small" data-act="delNote" data-id="${n.id}" data-priv="${n.private ? 1 : ''}" title="Видалити">🗑</button>` : ''}</span></div>
     ${n.loc && !o.noLoc ? `<div class="chips">${locChip(v, n.loc)}</div>` : ''}<div class="md">${md(n.text)}</div></div>`; }
 // Чия нотатка: цього пристрою, або того самого персонажа (з іншого пристрою). Чужі гравцям не показуються і не редагуються.
@@ -127,7 +127,7 @@ function tabDocs(){
   if (!ds.length) return h + `<p class="hint">${dmv ? 'Роздаток ще немає.' : 'Загін ще нічого не знайшов.'}</p>`;
   return h + docGrid(v, ds); }
 function docGrid(v, ds){ const dmv = dmView();
-  return '<div class="docs">' + ds.map(d => `<button class="doc ${d.hidden ? 'hid' : ''}" data-act="doc" data-id="${d.id}"><div class="thumb" ${d.type === 'image' ? `data-thumb="${d.id}"` : ''}>${d.type === 'image' ? '' : esc(String(d.text || (d.src ? '📄 ' + d.src : '')).slice(0, 140))}</div>
+  return '<div class="docs">' + ds.map(d => `<button class="doc ${d.hidden ? 'hid' : ''}" data-act="doc" data-id="${d.id}" data-ud="d:${d.id}"><div class="thumb" ${d.type === 'image' ? `data-thumb="${d.id}"` : ''}>${d.type === 'image' ? '' : esc(String(d.text || (d.src ? '📄 ' + d.src : '')).slice(0, 140))}</div>
     <b>${esc(d.title || 'Без назви')}</b><small>${d.day != null ? esc(fmtDay(v, d.day, true)) : ''}${sessionOf(v, d.session) ? ' · с. ' + esc(sessionOf(v, d.session).n) : ''}${d.loc && elById(v, d.loc) ? ' · ' + esc(elName(v, d.loc)) : ''}${d.hidden && dmv ? ' · <span class="sec">не знайдено</span>' : ''}</small></button>`).join('') + '</div>'; }
 function mountDocs(b){ const v = V(); $$('[data-thumb]', b).forEach(el => { const d = docOf(v, el.dataset.thumb); if (d) docImage(d).then(u => { if (u) el.style.backgroundImage = `url("${u}")`; }); }); }
 

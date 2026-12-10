@@ -94,7 +94,7 @@ function refresh(){
   $('#campName').textContent = v.name || ''; document.title = (v.name ? v.name + ' — ' : '') + 'Трекер кампанії';
   mvSetMap(v.map); renderEmpty(); renderHud(); if (dmView()){ renderTabs(); renderTab(); } renderPop(); renderTimeline(); mvDraw(); renderView(); }
 addEventListener('storage', e => { if (e.key === 'suzerain-maps-v1:index' && T.C && T.C.mapSrc && isDM() && !$('#app').hidden) refresh(); });
-function refreshNotes(){ if (!T.room || $('#app').hidden) return; aiSchedule(); renderChars(); if (T.tab === 'notes' && dmView()) renderTab(); renderPop(); mvDraw(); renderView(); }
+function refreshNotes(){ if (!T.room || $('#app').hidden) return; aiSchedule(); renderChars(); urHud(); if (T.tab === 'notes' && dmView()) renderTab(); renderPop(); mvDraw(); renderView(); }
 function renderEmpty(){ const el = $('#emptyMap'), v = V(); if (v.map){ el.hidden = true; return; } el.hidden = false;
   el.innerHTML = isDM() && !T.pov ? `<h2>Мапи ще немає</h2><p>Завантаж мапу з редактора «Сюзерен»: прямо з його бібліотеки в цьому браузері або збережений файл .json.</p><button class="btn primary" data-act="importMap">Завантажити мапу</button>`
     : `<h2>${esc(v.name)}</h2><p>Майстер ще не додав мапу. Журнал, роздатки й нотатки — кнопка «Журнал» унизу.</p>`; }
@@ -178,7 +178,7 @@ function bindUI(){
   $('#roomBtn').addEventListener('click', () => ACT.copyLink());
   $('#helpBtn').addEventListener('click', () => ACT.help());
   $('#leaveBtn').addEventListener('click', async () => { if (flushTimer) await flush(); saveSession(true); const code = T.room; leaveRoom(); history.replaceState(null, '', location.pathname); openStart(code); });
-  $('#sideBtn').addEventListener('click', () => $('#side').classList.toggle('open'));
+  $('#sideBtn').addEventListener('click', () => $('#side').classList.toggle('open')); $('#sideX').addEventListener('click', () => $('#side').classList.remove('open'));
   window.addEventListener('storeconn', () => { if (store.kind === 'firebase' && T.room) setStatus(store.online ? '' : 'Немає з\'єднання — зміни збережуться, коли воно повернеться', !store.online); });
   window.addEventListener('hashchange', () => { const c = normCode(location.hash.slice(1)); if (c && c !== T.room){ if (flushTimer) flush(); leaveRoom(); openStart(c); } });
   document.addEventListener('keydown', e => {

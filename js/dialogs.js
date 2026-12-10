@@ -190,7 +190,7 @@ function editDoc(id, preset){
       if (d.src && d.type === 'image'){ prev.src = srcUrl(d.src); prev.hidden = false; } else if (d.file) getFile(d.file).then(u => { if (u && !img){ prev.src = u; prev.hidden = false; } });
       $('#dPick', dlg.el).addEventListener('click', async () => { const f = await pickFile('image/*'); if (!f) return; try { img = await compressImage(f); prev.src = img; prev.hidden = false; $('#dSrc', dlg.el).value = ''; if (!$('#dTitle', dlg.el).value) $('#dTitle', dlg.el).value = f.name.replace(/\.[^.]+$/, ''); } catch (e){ toast(e.message); } }); } }); }
 async function openDocViewer(id){
-  const v = V(), d = docOf(v, id); if (!d) return; const dmv = dmView(), el = $('#viewer'); el.className = 'viewer doc';
+  const v = V(), d = docOf(v, id); if (!d) return; urSeen(['d:' + id]); const dmv = dmView(), el = $('#viewer'); el.className = 'viewer doc';
   const refs = (v.entries || []).filter(en => (en.docs || []).includes(id)).sort(byDay);
   const meta = [d.day != null ? fmtDay(v, d.day) : '', sessionOf(v, d.session) ? 'сесія ' + sessionOf(v, d.session).n : '', d.loc && elById(v, d.loc) ? elName(v, d.loc) : ''].filter(Boolean).join(' · ');
   const foot = `<div class="vfoot">${d.loc && elById(v, d.loc) ? `<div class="chips">${locChip(v, d.loc)}</div>` : ''}${refs.length ? `<p class="muted">Згадується в журналі:</p>${refs.map(en => entryHtml(v, en)).join('')}` : ''}${dmv && d.secret ? `<div class="secret md">${md(d.secret)}</div>` : ''}${dmv && d.hidden ? '<p class="sec">Гравці цю роздатку ще не бачать.</p>' : ''}</div>`;

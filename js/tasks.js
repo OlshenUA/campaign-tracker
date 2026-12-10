@@ -27,7 +27,7 @@ const tbox = (s, attrs, big) => `<button type="button" class="tbox ${big ? 'big 
 function taskHtml(v, t, o){ o = o || {}; const st = t.steps, nd = st.filter(s => s.done).length, nf = st.filter(s => s.failed && !s.done).length, canDel = isDM() || t.uid === store.uid, ts = stOf(t);
   const meta = [t.source ? 'джерело: <b>' + esc(t.source) + '</b>' : '', taskWhen(v, t.got) ? 'отримано: ' + esc(taskWhen(v, t.got)) : '', ts ? (ts === 2 ? 'провалено' : 'виконано') + (taskWhen(v, t.doneAt) ? ': ' + esc(taskWhen(v, t.doneAt)) : '') : '', st.length ? `кроки: ${nd}/${st.length}${nf ? ', провалено ' + nf : ''}` : ''].filter(Boolean).join(' · ');
   const who = t.for.map(id => charChip(v, id)).join('');
-  return `<article class="task ${['', 'done', 'failed'][ts]}" id="tk-${esc(t.id)}">
+  return `<article class="task ${['', 'done', 'failed'][ts]}" id="tk-${esc(t.id)}" data-u="t:${esc(t.id)}">
     <div class="task-top">${tbox(ts, `data-act="taskDone" data-id="${esc(t.id)}"`, true)}
       <h3 ${o.noToc ? '' : 'class="toc-sub"'} data-title="${esc(t.title)}">${esc(t.title)}</h3>
       <span class="etools"><button class="btn small" data-act="editTask" data-id="${esc(t.id)}" title="Змінити">✎</button>${canDel ? `<button class="btn small" data-act="delTask" data-id="${esc(t.id)}" title="Видалити">🗑</button>` : ''}</span></div>
@@ -44,7 +44,7 @@ function tasksBody(v){ const ts = allTasks(v), act = ts.filter(t => !stOf(t)), f
 
 // ---------- запис ----------
 async function saveTask(id, rec){
-  rec = JSON.parse(JSON.stringify(rec)); T.tasks = Object.assign({}, T.tasks, {[id]: rec}); renderView();   // одразу на екрані, база підтвердить
+  rec = JSON.parse(JSON.stringify(rec)); T.tasks = Object.assign({}, T.tasks, {[id]: rec}); urSeen(['t:' + id], true); renderView();   // одразу на екрані, база підтвердить
   try { await store.set(roomPath(T.room, 'tasks/' + id), rec); }
   catch (e){ console.error(e); toast(isPerm(e) ? (isDM() ? 'База не дозволяє завдання: онови правила (database.rules.json → Firebase → Rules → Publish)' : 'Не вдалося зберегти: майстру треба оновити правила бази') : 'Не вдалося зберегти: ' + (e.message || e)); }
 }
