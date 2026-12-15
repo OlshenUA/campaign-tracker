@@ -12,13 +12,14 @@
 | `journal` | журнал, хроніка за сесіями |
 | `tasks` | вкладка «Завдання»: активні, виконані, провалені |
 | `status` | статус загону з розгорнутою фракцією |
+| `board` | дошка розслідувань із картками й нитками |
 | `help` | сама довідка (для перевірки, не знімається) |
 
 Запустіть сервер (`py -m http.server 8766` у теці проєкту) і в Git Bash:
 
 ```bash
 CH="/c/Program Files/Google/Chrome/Application/chrome.exe"
-for shot in map sheet journal tasks status note; do
+for shot in map sheet journal board tasks status note; do
   rm -rf "$TEMP/tracker-shot-$shot"
   "$CH" --headless=new --disable-gpu --hide-scrollbars --no-first-run \
     --user-data-dir="$TEMP/tracker-shot-$shot" --window-size=1280,760 --virtual-time-budget=15000 \

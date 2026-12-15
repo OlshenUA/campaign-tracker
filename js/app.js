@@ -7,7 +7,7 @@ const T = {
   room: null, role: null, name: '', metaName: '', charId: null, quick: {}, news: {open: false, at: null},
   C: null, P: null, pubCache: null, pov: false,
   dmSaved: {}, pubSaved: {}, pubFiles: new Set(), files: {}, view: null, jw: {mode: 'ses', at: null, q: '', tab: 'chron'},
-  notes: {}, mine: {}, tasks: {}, unsub: [],
+  notes: {}, mine: {}, tasks: {}, hooks: {}, board: {}, boardErr: false, stDay: null, stMinor: false, unsub: [],
   day: 0, sel: null, tab: 'journal', party: 'g1',
   jf: {q: '', ch: '', upto: false}, vf: {q: '', named: false, open: {}}, nf: 'all',
 };
@@ -17,8 +17,9 @@ const isDM = () => T.role === 'dm';
 // (Це фільтр в інтерфейсі: дані pub однакові для всіх гравців.)
 let _pv = null;
 function playerView(){ const P = T.P, ch = T.charId; if (!P) return EMPTY_VIEW; if (_pv && _pv.P === P && _pv.ch === ch) return _pv.v;
-  const n = (P.chars || []).filter(c => !c.hidden).length, ok = l => !Array.isArray(l) || !l.length || l.length >= n || (!!ch && l.includes(ch));
-  const v = Object.assign({}, P, {docs: (P.docs || []).filter(d => ok(d.chars)), status: (P.status || []).filter(s => ok(s.who)).map(s => s.levels ? Object.assign({}, s, {levels: ch && s.levels[ch] != null ? {[ch]: s.levels[ch]} : undefined}) : s), lore: (P.lore || []).filter(l => !Array.isArray(l.to) || !l.to.length || (!!ch && l.to.includes(ch)))});
+  const n = (P.chars || []).filter(c => !c.hidden).length, ok = l => !Array.isArray(l) || !l.length || l.length >= n || (!!ch && l.includes(ch)),
+    own = s => s.levels ? Object.assign({}, s, {levels: ch && s.levels[ch] != null ? {[ch]: s.levels[ch]} : undefined}) : s;   // ставлення — лише до свого персонажа
+  const v = Object.assign({}, P, {docs: (P.docs || []).filter(d => ok(d.chars)), status: (P.status || []).filter(s => ok(s.who)).map(own), statusLog: (P.statusLog || []).filter(e => e.snap && ok(e.snap.who)).map(e => e.snap.levels ? Object.assign({}, e, {snap: own(e.snap)}) : e), lore: (P.lore || []).filter(l => !Array.isArray(l.to) || !l.to.length || (!!ch && l.to.includes(ch)))});
   _pv = {P, ch, v}; return v; }
 function V(){ if (!isDM()) return playerView(); if (!T.pov) return T.C; return T.pubCache || (T.pubCache = migrateCampaign(derivePublic(T.C))); }
 function roomLink(){ return location.origin + location.pathname + '#' + T.room; }
@@ -26,7 +27,7 @@ function setStatus(s, err){ const el = $('#status'); el.textContent = s || ''; e
 
 // ================= зміни й збереження =================
 let flushTimer = null, flushing = false, flushAgain = false;
-function changed(){ T.pubCache = null; if (isDM()) scheduleFlush(); refresh(); }
+function changed(){ T.pubCache = null; if (isDM()){ if (T.C) stTrack(T.C, T.stDay ?? T.C.now ?? 0, T.stMinor); T.stDay = null; T.stMinor = false; scheduleFlush(); } refresh(); }
 function scheduleFlush(){ setStatus('Зберігаю…'); clearTimeout(flushTimer); flushTimer = setTimeout(flush, 700); }
 async function flush(){
   clearTimeout(flushTimer); flushTimer = null; if (!isDM() || !T.C) return; if (flushing){ flushAgain = true; return; } flushing = true;
@@ -52,7 +53,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 // дані з бази → стан
 function applyDM(val, first){
-  val = val || {}; if (first){ T.dmSaved = {}; const C = {}; for (const k in val){ try { C[k] = JSON.parse(val[k]); T.dmSaved[k] = val[k]; } catch (e){ console.warn(k, e); } } T.C = migrateCampaign(C); if (upgradeCalendar(T.C)) scheduleFlush(); return; }
+  val = val || {}; if (first){ T.dmSaved = {}; const C = {}; for (const k in val){ try { C[k] = JSON.parse(val[k]); T.dmSaved[k] = val[k]; } catch (e){ console.warn(k, e); } } T.C = migrateCampaign(C); if (upgradeCalendar(T.C) || !('statusLog' in val)) scheduleFlush(); return; }
   let ch = false; for (const k in val){ if (val[k] === T.dmSaved[k]) continue; try { T.C[k] = JSON.parse(val[k]); T.dmSaved[k] = val[k]; ch = true; } catch (e){} }
   if (ch){ migrateCampaign(T.C); T.pubCache = null; refresh(); } }   // зміни з іншого пристрою майстра
 function applyPub(val){
@@ -65,10 +66,10 @@ function applyPub(val){
 
 // ================= кімната =================
 function saveSession(left){ if (!T.room) return; lsSet('session', JSON.stringify({room: T.room, role: T.role, name: T.name, charId: T.charId, campName: V().name, left: !!left})); }
-function leaveRoom(){ setRuler(false); for (const u of T.unsub) try { u(); } catch (e){} T.unsub = []; T.room = null; T.role = null; T.C = T.P = null; T.pubCache = null; T.sel = null; T.pov = false; MV.mode = 'view'; MV.mapRef = undefined; MV.mapKey = null; }
+function leaveRoom(){ if (BD.edit) BD.edit.end(); setRuler(false); for (const u of T.unsub) try { u(); } catch (e){} T.unsub = []; T.room = null; T.role = null; T.C = T.P = null; T.pubCache = null; T.sel = null; T.pov = false; MV.mode = 'view'; MV.mapRef = undefined; MV.mapKey = null; }
 async function enterRoom(code, role, name, meta, charId){
   leaveRoom(); closeAllViews();
-  Object.assign(T, {room: code, role, name: name || (role === 'dm' ? 'Майстер' : 'Гравець'), charId: role === 'dm' ? null : charId || null, quick: {}, news: {open: false, at: null}, files: {}, notes: {}, mine: {}, tasks: {}, dmSaved: {}, pubSaved: {}, pubFiles: new Set(), metaName: (meta && meta.name) || '', sel: null, pov: false});
+  Object.assign(T, {room: code, role, name: name || (role === 'dm' ? 'Майстер' : 'Гравець'), charId: role === 'dm' ? null : charId || null, quick: {}, news: {open: false, at: null}, files: {}, notes: {}, mine: {}, tasks: {}, hooks: {}, board: {}, boardErr: false, stAt: null, dmSaved: {}, pubSaved: {}, pubFiles: new Set(), metaName: (meta && meta.name) || '', sel: null, pov: false});
   const sub = (path, cb) => new Promise((res, rej) => { let first = true; T.unsub.push(store.on(path, v => { cb(v, first); if (first){ first = false; res(); } }, e => { if (first){ first = false; rej(e); } })); });
   if (role === 'dm'){
     await sub(roomPath(code, 'dm'), (v, first) => applyDM(v, first));
@@ -78,6 +79,8 @@ async function enterRoom(code, role, name, meta, charId){
   T.unsub.push(store.on(roomPath(code, 'notes'), v => { T.notes = v || {}; refreshNotes(); }));
   T.unsub.push(store.on(roomPath(code, 'mine/' + store.uid), v => { T.mine = v || {}; refreshNotes(); }));
   T.unsub.push(store.on(roomPath(code, 'tasks'), v => { T.tasks = v || {}; refreshNotes(); }, e => console.warn('tasks', e)));
+  T.unsub.push(store.on(roomPath(code, 'hooks'), v => { T.hooks = v || {}; refreshNotes(); }, e => console.warn('hooks', e)));
+  subBoard();
   if (T.charId && !charOf(V(), T.charId)) T.charId = null; const c = myChar(); if (c) T.name = c.name;
   writeMember();
   T.party = (V().parties[0] || {}).id; T.day = V().now ?? 0;

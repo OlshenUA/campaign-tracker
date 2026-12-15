@@ -46,6 +46,25 @@
             ".validate": "newData.hasChildren(['title']) && newData.child('title').isString() && newData.child('title').val().length <= 500"
           }
         },
+        "hooks": {
+          ".read": true,
+          "$hook": {
+            ".write": "auth != null && (root.child('rooms').child($room).child('dms').child(auth.uid).exists() || root.child('rooms').child($room).child('members').child(auth.uid).exists())",
+            ".validate": "newData.hasChildren(['title', 'uid']) && newData.child('title').isString() && newData.child('title').val().length <= 500"
+          }
+        },
+        "board": {
+          ".read": true,
+          "$kind": {
+            ".validate": "$kind === 'i' || $kind === 'l' || $kind === 's'",
+            "$id": {
+              ".write": "auth != null && (root.child('rooms').child($room).child('dms').child(auth.uid).exists() || root.child('rooms').child($room).child('members').child(auth.uid).exists())",
+              ".validate": "newData.hasChildren(['created'])",
+              "text": { ".validate": "newData.isString() && newData.val().length <= 20000" },
+              "p": { ".validate": "newData.isString() && newData.val().length <= 20000" }
+            }
+          }
+        },
         "mine": {
           "$uid": {
             ".read": "auth != null && auth.uid === $uid",

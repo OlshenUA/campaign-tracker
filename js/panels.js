@@ -43,8 +43,8 @@ function entryHtml(v, en, o){ o = o || {}; const ses = sessionOf(v, en.session),
   const locs = (en.locs || []).filter(id => id !== o.at).map(id => locChip(v, id)).join(''), chars = (en.chars || []).map(id => charChip(v, id)).join(''), docs = (en.docs || []).map(id => docChip(v, id)).join('');
   return `<article class="entry k-${entryKind(en)} ${en.done ? 'done' : ''} ${en.hidden ? 'is-hidden' : ''} ${o.later && en.day > T.day ? 'later' : ''}" data-u="e:${esc(en.id)}">
     <div class="emeta"><button class="link" data-act="goDay" data-day="${en.day}" title="Перейти до цієї дати на таймлайні">${esc(fmtDay(v, en.day))}</button>${ses && !o.noSes ? ` · <span>сесія ${esc(ses.n)}</span>` : ''}${en.hidden && dmv ? ' · <span class="sec">приховано</span>' : ''}
-    ${dmv ? `<span class="etools">${sameDayCount(v, en, o.at) > 1 ? `<button class="btn small" data-act="moveEntry" data-id="${en.id}" data-dir="-1" ${o.at ? `data-at="${esc(o.at)}"` : ''} title="Вище (раніше того ж дня)">↑</button><button class="btn small" data-act="moveEntry" data-id="${en.id}" data-dir="1" ${o.at ? `data-at="${esc(o.at)}"` : ''} title="Нижче (пізніше того ж дня)">↓</button>` : ''}<button class="btn small" data-act="editEntry" data-id="${en.id}" title="Змінити">✎</button></span>` : ''}</div>
-    ${kindBadge(en)}${en.title ? `<h5>${esc(en.title)}</h5>` : ''}
+    ${en.ph ? hookTools(en) : dmv ? `<span class="etools">${sameDayCount(v, en, o.at) > 1 ? `<button class="btn small" data-act="moveEntry" data-id="${en.id}" data-dir="-1" ${o.at ? `data-at="${esc(o.at)}"` : ''} title="Вище (раніше того ж дня)">↑</button><button class="btn small" data-act="moveEntry" data-id="${en.id}" data-dir="1" ${o.at ? `data-at="${esc(o.at)}"` : ''} title="Нижче (пізніше того ж дня)">↓</button>` : ''}<button class="btn small" data-act="editEntry" data-id="${en.id}" title="Змінити">✎</button></span>` : ''}</div>
+    ${kindBadge(en)}${en.title ? `<h5>${esc(en.title)}</h5>` : ''}${en.ph ? hookBy(v, en) : ''}
     ${chars || locs || docs ? `<div class="chips">${chars}${locs}${docs}</div>` : ''}
     ${en.text ? `<div class="md">${md(en.text)}</div>` : ''}
     ${dmv && en.secret ? `<div class="secret md">${md(en.secret)}</div>` : ''}</article>`; }
@@ -105,10 +105,10 @@ function tabJournal(){
 function mountJournal(b){ const up = () => { $('#jlist', b).innerHTML = journalList(); };
   $('#jq', b).addEventListener('input', e => { T.jf.q = e.target.value; up(); }); $('#jch', b).addEventListener('change', e => { T.jf.ch = e.target.value; up(); });
   $('#jupto', b).addEventListener('change', e => { T.jf.upto = e.target.checked; up(); }); }
-function entryMatches(v, en, q){ if (!q) return true; const hay = [en.title, en.text, dmView() ? en.secret : '', ...(en.locs || []).map(id => elName(v, id)), ...(en.chars || []).map(id => (charOf(v, id) || {}).name), fmtDay(v, en.day)].join(' ').toLowerCase(); return hay.includes(q); }
+function entryMatches(v, en, q){ if (!q) return true; const hay = [en.title, en.text, dmView() ? en.secret : '', ...(en.locs || []).map(id => elName(v, id)), ...(en.chars || []).map(id => (charOf(v, id) || {}).name), en.by || '', fmtDay(v, en.day)].join(' ').toLowerCase(); return hay.includes(q); }
 function journalList(){
   const v = V(), f = T.jf, q = f.q.trim().toLowerCase(), dmv = dmView();
-  const es = (v.entries || []).filter(en => entryMatches(v, en, q) && (!f.ch || (en.chars || []).includes(f.ch)) && (!f.upto || en.day <= T.day)).sort(byDay);
+  const es = allEntries(v).filter(en => entryMatches(v, en, q) && (!f.ch || (en.chars || []).includes(f.ch)) && (!f.upto || en.day <= T.day)).sort(byDay);
   const ses = (v.sessions || []).slice().sort((a, b) => (+a.n || 0) - (+b.n || 0));
   if (!es.length && !(dmv && ses.length && !q && !f.ch)) return `<p class="hint">${(v.entries || []).length ? 'Нічого не знайдено.' : dmv ? 'Журнал порожній. Додай перший запис: кнопка вище або «+ Запис» у віконці місця на мапі.' : 'Майстер ще нічого не записав.'}</p>`;
   let h = ''; const used = new Set();

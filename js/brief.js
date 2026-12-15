@@ -94,6 +94,20 @@ function campaignBrief(C, o){ o = o || {}; const v = C, now = C.now, cal = calOf
         const lv = rel ? [`до загону: ${REL_LEVELS[relLevel(s)]} (${relLevel(s)})`, ...relChars(v, s).map(x => `${x.c.name} особисто: ${REL_LEVELS[x.l]} (${x.l})`)].join(', ') : '';
         push(`- **${s.title || 'Без назви'}**${bMeta([rel ? (s.rtype === 'person' ? 'персонаж' + (fac ? ' з фракції «' + fac.title + '»' : '') : 'фракція') : '', lv, bChars(v, s.who).length ? 'стосується: ' + bChars(v, s.who).join(', ') : '', s.loc ? 'місце: ' + elName(v, s.loc) : '', bFlags(s)])}${s.text || s.secret ? '\n  ' + bText(s) : ''}`); } } }
 
+  const hist = (C.statusLog || []).filter(e => e.ev !== 'base').sort((a, b) => a.day - b.day);
+  if (hist.length){ push('', '### Історія змін статусу (те, що бачили гравці)');
+    for (const e of hist){ const own = C.statusLog.filter(x => x.s === e.s), p = own[own.indexOf(e) - 1], lv = e.ev === 'upd' && p && (p.snap.level || 0) !== (e.snap.level || 0) ? ` (ставлення: ${REL_LEVELS[p.snap.level || 0]} → ${REL_LEVELS[e.snap.level || 0]})` : '';
+      push(`- ${fmtDay(v, e.day, true)}: «${e.snap.title || 'Без назви'}» — ${STL_EV[e.ev][1]}${lv}`); } }
+
+  // ---- зачіпки гравців і дошка ----
+  const phs = hookEntries();
+  if (phs.length){ H('Зачіпки, які записали самі гравці');
+    for (const h of phs) push(`- **${h.title}** — ${h.done ? 'закрито' : 'відкрита'}${bMeta(['додано: ' + bdWho(h), h.day != null ? fmtDay(v, h.day, true) : '', bLocs(v, h.locs).length ? 'місце: ' + bLocs(v, h.locs).join(', ') : ''])}${h.text ? '\n  ' + bIndent(h.text) : ''}`); }
+  const bi = Object.entries(bdI()).filter(([, i]) => bdOk(i)), bn = i => { const h = i && i.t === 'hook' && hookOf(v, i.ref); return i ? bIndent((h && h.title) || i.title || (i.text || '').replace(/\s+/g, ' ').slice(0, 120) || 'порожньо') : ''; };
+  if (bi.length){ H('Дошка розслідувань (спільна дошка гравців: що вони вважають важливим і пов\'язаним)');
+    for (const [, i] of bi) push(`- ${bdTxt(i) ? 'Нотатка' : BD_NAME[i.t]}: ${bdTxt(i) ? bIndent(i.text || 'порожньо') : bn(i)}${bMeta([i.t === 'status' ? 'станом на ' + fmtDay(v, i.day, true) : '', bdWho(i) ? 'додано: ' + bdWho(i) : '', bdDone(i) ? 'закрито' : ''])}`);
+    const ls = Object.values(bdL()).filter(l => bdOk(bdI()[l.a]) && bdOk(bdI()[l.b])); if (ls.length) push('', 'Нитки між картками:'); for (const l of ls) push(`- «${bn(bdI()[l.a])}» ↔ «${bn(bdI()[l.b])}»${l.label ? ': ' + l.label : ''}`); }
+
   // ---- знання ----
   const lore = C.lore || [];
   if (lore.length){ H('Знання, відкриті гравцям');

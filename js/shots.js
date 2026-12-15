@@ -31,6 +31,9 @@ function demoCampaign(){
     {id: 'z3', kind: 'relation', rtype: 'person', title: 'Пан Верес', text: 'Ще не знає, що його плащ у вас.', level: -1},
     {id: 'z4', kind: 'problem', title: 'Борг перед корчмаркою', text: '12 срібняків за кімнати й ель.'},
     {id: 'z5', kind: 'perk', title: 'Мапа трясовини', text: 'Шлях через болото на день коротший.'}];
+  const st = id => stSnap(C.status.find(s => s.id === id));
+  C.statusLog = [{id: 'y1', s: 'z1', day: d(2), ev: 'add', snap: Object.assign(st('z1'), {level: -1, text: 'Чужинців тут не люблять.'})}, {id: 'y2', s: 'z2', day: d(2), ev: 'add', snap: st('z2')}, {id: 'y3', s: 'z4', day: d(3), ev: 'add', snap: st('z4')}, {id: 'y4', s: 'z5', day: d(3), ev: 'add', snap: st('z5')},
+    {id: 'y5', s: 'z9', day: d(3), ev: 'add', snap: {kind: 'problem', title: 'Хвороба Злати', text: 'Болотна лихоманка.'}}, {id: 'y6', s: 'z1', day: d(8), ev: 'upd', snap: st('z1')}, {id: 'y7', s: 'z9', day: d(8), ev: 'del', snap: {kind: 'problem', title: 'Хвороба Злати', text: 'Болотна лихоманка.'}}, {id: 'y8', s: 'z3', day: d(8), ev: 'add', snap: st('z3')}];
   return C;
 }
 
@@ -49,7 +52,19 @@ function demoPlayerState(C, charId){
       steps: [{id: 's6', text: 'Назбирати 15 срібняків', done: true}, {id: 's7', text: 'Встигнути до від\'їзду купця', failed: true}], created: now - 7e6},
     t4: {uid: 'uO', by: 'Ольгерд Сивий', title: 'Домовитися про нічліг', source: 'Староста Орт', got: {day: d(2), session: 'se1'}, done: true, doneAt: {day: d(2), session: 'se1'}, steps: [], created: now - 9.5e6}};
   const mine = {[quickKey(charId)]: {quick: true, text: 'Орт — староста, бреше\nКорчмарка Леся — 12 срібних\nВерес = «В.» із записки?\nКупити мотузку й ліхтар'}};
-  return {notes, tasks, mine};
+  const hooks = {
+    hk1: {uid: 'uZ', by: 'Злата', char: 'cZ', title: 'Чиї сліди ведуть до вежі?', text: 'Чоботи великі, підбиті цвяхами. Не селянські.', loc: 'pC', day: d(5), session: 'se2', created: now - 8e6},
+    hk2: {uid: 'uY', by: 'Ярема', char: 'cY', title: 'Чому староста мовчить про шахту?', text: 'Щоразу міняє тему.', loc: 'pM', day: d(3), session: 'se1', created: now - 7e6},
+    hk3: {uid: 'uO', by: 'Ольгерд Сивий', char: 'cO', title: 'Хто палив вогонь на вежі?', loc: 'pT', day: d(8), session: 'se3', done: true, created: now - 6e6}};
+  const by = (c, o) => Object.assign({uid: 'uY', by: C.chars.find(x => x.id === c).name, char: c, created: now}, o);
+  const board = {i: {
+    b1: by('cZ', {t: 'hook', ref: 'hk1', title: 'Чиї сліди ведуть до вежі?', x: 40, y: 60, w: 210, z: 1}), b2: by('cY', {t: 'hook', ref: 'hk2', title: 'Чому староста мовчить про шахту?', x: 30, y: 330, w: 210, z: 2}),
+    b3: by('cO', {t: 'hook', ref: 'hk3', title: 'Хто палив вогонь на вежі?', x: 360, y: 30, w: 210, z: 3}), b4: by('cY', {t: 'status', ref: 'z3', day: d(8), kind: 'relation', rt: 'person', title: 'Пан Верес', text: 'Ще не знає, що його плащ у вас.', lv: -1, x: 690, y: 90, w: 230, z: 4}),
+    b5: by('cT', {t: 'doc', ref: 'h1', title: 'Записка з кишені плаща', x: 400, y: 300, w: 200, z: 5}), b6: by('cZ', {t: 'note', text: 'Верес збіднів, коли закрили шахту. **Навіщо йому туди вночі?**', c: '#b8860b', x: 720, y: 400, w: 200, z: 6}),
+    b7: by('cO', {t: 'text', text: '«В.» = Верес?', c: '#8a1c1c', fs: 30, x: 640, y: 320, w: 240, z: 7}), b8: by('cZ', {t: 'status', ref: 'z1', day: d(2), kind: 'relation', rt: 'faction', title: 'Село Гнилий Брід', text: 'Чужинців тут не люблять.', lv: -1, x: 40, y: 560, w: 230, z: 8})},
+    l: {l1: by('cZ', {a: 'b1', b: 'b3', c: '#8a1c1c'}), l2: by('cY', {a: 'b3', b: 'b4', c: '#8a1c1c', label: 'його плащ'}), l3: by('cY', {a: 'b5', b: 'b4', c: '#8a1c1c'}), l4: by('cT', {a: 'b2', b: 'b5', c: '#8a1c1c', label: 'шахта?'})},
+    s: {s1: by('cO', {k: 'oval', x: 655, y: 50, w: 300, h: 250, c: '#1f4e8a'})}};
+  return {notes, tasks, mine, hooks, board};
 }
 
 // Місце в центрі, а нижній край мапи — по низу екрана (без порожнього тла під мапою).
@@ -60,7 +75,7 @@ async function setupShot(name){
   store = {kind: 'local', uid: 'uY', online: true, get: async () => null, set: async () => {}, update: async () => {}, remove: async () => {}, on: () => () => {}};
   window.flush = () => {}; window.scheduleFlush = () => {}; window.saveSession = () => {}; window.writeMember = () => {};
   const C = demoCampaign(), st = demoPlayerState(C, 'cY'); C.map = await fetch('maps/kraitren-north-start.json').then(r => r.json());
-  Object.assign(T, {room: 'DEMO', role: 'player', name: 'Ярема', charId: 'cY', P: migrateCampaign(derivePublic(clone(C))), day: C.now, party: 'g1', notes: st.notes, mine: st.mine, tasks: st.tasks, quick: {}});
+  Object.assign(T, {room: 'DEMO', role: 'player', name: 'Ярема', charId: 'cY', P: migrateCampaign(derivePublic(clone(C))), day: C.now, party: 'g1', notes: st.notes, mine: st.mine, tasks: st.tasks, hooks: st.hooks, board: st.board, quick: {}});
   $('#start').hidden = true; $('#app').hidden = false; $('#povBtn').hidden = true; $('#roomBtn').textContent = 'DEMO';
   MV.auto = true; renderHud(); mvResize(); refresh(); mvFit(); await sleep(400);
   if (name === 'map'){ focusFill('pB'); }
@@ -69,6 +84,7 @@ async function setupShot(name){
   if (name === 'sheet'){ openView({t: 'char', id: 'cY'}); await sleep(500); const b = $('#viewer .vbody'); if (b) b.scrollTop = 150; }
   if (name === 'status'){ T.stOpen = {z1: true}; openView({t: 'status'}); }
   if (name === 'note'){ focusFill('pB'); await sleep(300); ACT.newNote({loc: 'pB'}); await sleep(200); const t = $('#nT'); if (t) t.value = 'Корчмарка знає більше, ніж каже. Повернутися до неї ввечері, коли піде староста.'; }
+  if (name === 'board'){ BD.tray.open = true; openView({t: 'board'}); }
   if (name === 'news'){ ACT.newsToggle(); }
   if (name === 'help'){ ACT.help(); }
   await sleep(600); document.body.dataset.shotReady = '1';

@@ -35,6 +35,7 @@ function newCampaign(name){
     loreSecs: [],       // порядок секцій знань (назви; '' — «Загальне»); без запису — за першою появою
     news: [],           // газета: {id:'w…', title /* назва газети */, day, src /* зображення */, text, hidden}
     agents: [],         // агенти — лише майстру (DM_ONLY): фракції й особи з цілями, ресурсами, страхами, планами й кроками (js/agents.js)
+    statusLog: [],      // історія статусу: {id:'y…', s: id запису, day, ev:'base'|'add'|'upd'|'del', snap} — ведеться сама (js/stlog.js)
     status: [],         // статус загону: {id:'z…', kind:'relation'|'problem'|'region'|'perk', title, text, img, level /* -3…3: ставлення до загону */, levels /* {id персонажа: -3…3} — окремо до персонажа */, who: [id персонажів; порожньо — загін], loc, hidden, secret}
   };
 }
@@ -49,8 +50,9 @@ function upgradeCalendar(C){
   if (C.now === old) C.now = dateToDay(C.calendar, 66, 0, 1); return true; }
 function migrateCampaign(C){
   C = C || {}; const d = newCampaign(C.name);
+  if (C.statusLog === undefined && Array.isArray(C.status) && C.status.length) C.statusLog = stBase(C.status, C.now || 0);   // кампанії, де історії ще не вели
   for (const k in d){ if (C[k] === undefined || C[k] === null && k !== 'map') C[k] = d[k]; }
-  for (const k of ['pins', 'chars', 'parties', 'track', 'sessions', 'entries', 'docs', 'lore', 'news', 'status', 'agents']) if (!Array.isArray(C[k])) C[k] = [];
+  for (const k of ['pins', 'chars', 'parties', 'track', 'sessions', 'entries', 'docs', 'lore', 'news', 'status', 'statusLog', 'agents']) if (!Array.isArray(C[k])) C[k] = [];
   for (const k of ['vis', 'locs', 'pick']) if (!C[k] || typeof C[k] !== 'object' || Array.isArray(C[k])) C[k] = {};
   if (C.map && Array.isArray(C.map.shapes) && (C.map.layer | 0)) normalizeMap(C.map);
   if (!C.parties.length) C.parties.push({id: 'g1', name: 'Загін', color: PARTY_COLORS[0]});
@@ -180,7 +182,7 @@ function locOptions(v, extraId){
 
 // ================= запити =================
 const byDay = (a, b) => (a.day ?? -1e9) - (b.day ?? -1e9) || (a.seq || 0) - (b.seq || 0);
-function entriesAt(v, id){ return (v.entries || []).filter(e => (e.locs || []).includes(id)).sort(byDay); }
+function entriesAt(v, id){ return allEntries(v).filter(e => (e.locs || []).includes(id)).sort(byDay); }
 function docsAt(v, id){ return (v.docs || []).filter(d => d.loc === id).sort(byDay); }
 function visitsAt(v, id){ return (v.track || []).filter(t => t.loc === id).sort(byDay); }
 function partyPts(v, pid){ return (v.track || []).filter(t => t.party === pid).sort(byDay); }

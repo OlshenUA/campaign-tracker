@@ -31,7 +31,7 @@ function dropFile(fid){ if (!fid) return; delete T.files[fid]; store.remove(room
 // ---------- записи журналу ----------
 ACT.newEntry = d => editEntry(null, Object.assign(d.loc ? {locs: [d.loc]} : {}, d.kind && d.kind !== 'event' ? {kind: d.kind} : {}));
 ACT.editEntry = d => editEntry(d.id);
-function editEntry(id, preset){
+function editEntry(id, preset, after){   // after(id) — після збереження (дошка розслідувань)
   const C = T.C, old = id && C.entries.find(e => e.id === id); if (id && !old) return;
   const en = old ? clone(old) : Object.assign({id: newId('e'), day: T.day, session: lastSessionId(), title: '', text: '', locs: [], chars: [], docs: [], hidden: false, secret: ''}, preset || {});
   const ses = C.sessions.slice().sort((a, b) => (+b.n || 0) - (+a.n || 0));
@@ -60,7 +60,7 @@ function editEntry(id, preset){
         if (en.kind === 'event') delete en.kind; if (!en.done || en.kind !== 'hook') delete en.done;
         tidy(en); if (!en.hidden) delete en.hidden;
         if (old){ for (const k of Object.keys(old)) delete old[k]; Object.assign(old, en); } else C.entries.push(en);
-        changed(); }}],
+        changed(); if (after) after(en.id); }}],
     onMount(dlg){ const box = $('#enLocs', dlg.el);
       const ks = () => { $('#enDoneBox', dlg.el).hidden = (($('input[name=enKind]:checked', dlg.el) || {}).value !== 'hook'); }; $$('input[name=enKind]', dlg.el).forEach(r => r.addEventListener('change', ks)); ks(); const draw = () => { box.innerHTML = en.locs.map(l => `<span class="chip static">📍 ${esc(elName(C, l))}<button type="button" class="link rm" data-rm="${esc(l)}" aria-label="Прибрати">×</button></span>`).join('') || '<span class="hint" style="margin:0">не вибрано — додай зі списку або спершу клікни місце на мапі</span>'; };
       draw(); box.addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b){ en.locs = en.locs.filter(x => x !== b.dataset.rm); draw(); } });

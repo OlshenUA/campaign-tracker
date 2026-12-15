@@ -156,7 +156,7 @@ function mvOutline(g, px, id, sel){
   g.restore(); }
 
 // ---------- вибір мишкою ----------
-function refIds(v){ const s = new Set(); for (const e of v.entries || []) for (const id of e.locs || []) s.add(id); for (const d of v.docs || []) if (d.loc) s.add(d.loc);
+function refIds(v){ const s = new Set(); for (const e of allEntries(v)) for (const id of e.locs || []) s.add(id); for (const d of v.docs || []) if (d.loc) s.add(d.loc);
   for (const t of v.track || []) if (t.loc) s.add(t.loc); for (const n of allNotes()) if (n.loc) s.add(n.loc); return s; }
 function mvHit(x, y){
   const v = V(), px = 1 / MV.s, dmv = isDM() && !T.pov; let refs = null; const rich = id => hasLocInfo(v, id) || (refs || (refs = refIds(v))).has(id);
