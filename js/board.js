@@ -1,5 +1,5 @@
 "use strict";
-// Дошка розслідувань (кнопка «🔎 Розслідування» біля журналу, вікно {t:'board'}): спільна для загону й майстра, усі правлять одночасно.
+// Дошка розслідувань (кнопка «🔎 Дошка» біля журналу, вікно {t:'board'}): спільна для загону й майстра, усі правлять одночасно.
 // rooms/<код>/board: i/<id> — картки, l/<id> — нитки, s/<id> — малюнки. Пишуть майстер і members/ — по полях (i/<id>/x), тож двоє можуть
 // водночас рухати й підписувати одну картку. Наживо: subBoard → T.board → bdRender (оновлює лише змінене).
 //   картка: {t:'hook'|'status'|'doc'|'lore'|'note'|'text', x, y, w, z, by, char, uid, created, done, c /* колір */, fs /* кегль */, text, ref, …}
@@ -59,7 +59,7 @@ const bdMake = {
 function bdOpen(){ const el = $('#viewer'); if (el.dataset.view === 'board' && BD.el && el.contains(BD.el)){ bdRender(); return; }
   if (BD.tray.open == null) BD.tray.open = !bdSmall(); if (BD.edit) BD.edit.end(); const fresh = el.hidden;
   el.className = 'viewer board' + (fresh ? ' in-b' : ''); el.hidden = false; el.dataset.view = 'board'; setTimeout(() => el.classList.remove('in-b'), 380);
-  el.innerHTML = `<div class="vhead"><div class="vtitle"><small class="vkind">${esc(V().name || '')}</small><h3>Розслідування</h3></div><button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div>
+  el.innerHTML = `<div class="vhead"><div class="vtitle"><small class="vkind">${esc(V().name || '')}</small><h3>Дошка</h3></div><button class="x" data-act="closeViewer" aria-label="Закрити">×</button></div>
     <div class="bd-bar"><button class="btn solid small" data-act="bdTray" id="bdTrayBtn" title="Зачіпки, статус і решта матеріалів">☰ <span>Матеріали</span></button>
       <div class="seg" role="group" aria-label="Інструмент">${BD_TOOLS.map(([k, ic, n, t]) => `<button class="btn small" data-act="bdTool" data-t="${k}" title="${esc(t)}" aria-label="${esc(n)}"><i>${ic}</i><span>${n}</span></button>`).join('')}</div>
       <div class="bd-cols" role="group" aria-label="Колір">${BD_COLORS.map(([c, n]) => `<button class="bd-col" data-act="bdColor" data-c="${c}" style="--c:${c}" title="Колір: ${n}" aria-label="Колір: ${n}"></button>`).join('')}</div>
